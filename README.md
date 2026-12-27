@@ -20,6 +20,11 @@ Open **Accounts** to add a bank or brokerage and its accounts. For example,
 add chequing and Visa accounts at one bank and a TFSA at Wealthsimple.
 These are manual labels. The app never asks for bank credentials or syncs balances.
 
+Choose a Canadian provider from the dropdown or select **Other** to enter a name.
+Each account can have an opening balance in CAD. Leave it blank for zero or
+enter a negative amount for outstanding debt. Opening balances are displayed
+separately and do not create transactions or change income and expense reports.
+
 Choose an account when entering income or expenses, or use **Add account**
 without leaving the draft. Recurring expenses carry the account forward.
 Filter the dashboard and history by institution, account or unassigned entries.
@@ -122,7 +127,8 @@ rows. NestJS scopes account queries and writes to the authenticated user.
 Before starting the updated API, back up the database and run
 [financial-institutions.sql](backend/migrations/financial-institutions.sql)
 in the Supabase SQL Editor. Existing transactions and schedules remain
-unassigned. Fresh installations already include this change in `supabase.sql`.
+unassigned. If you ran the earlier version of this migration, run it again to
+add opening balances. Existing accounts start at zero. Fresh installations already include this change in `supabase.sql`.
 
 ### Sessions and recurrence
 

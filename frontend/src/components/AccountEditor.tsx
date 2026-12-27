@@ -1,3 +1,4 @@
+import { InstitutionPicker } from "./InstitutionPicker";
 import { useEffect, useRef, useState, FormEvent } from "react";
 import { X, Landmark } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
@@ -52,6 +53,7 @@ export function AccountEditor({
       const details = {
         name: String(form.get("accountName") || "").trim() || type,
         type,
+        openingBalance: Number(form.get("openingBalance") || 0),
       };
       if (modifyingBank) {
         await patchRequest(institutionsPath + "/" + modifyingBank.id, { name });
@@ -119,13 +121,9 @@ export function AccountEditor({
           </label>
         )}
         {target.kind === "institution" || !bank ? (
-          <Field
-            label="Institution name"
-            name="institution"
-            placeholder="e.g. Wealthsimple or RBC"
-            maxLength={80}
-            required
-            defaultValue={target.institution?.name}
+          <InstitutionPicker
+            initial={target.institution?.name}
+            existing={institutions.data?.map((i) => i.name) || []}
           />
         ) : (
           target.institution && (
@@ -165,6 +163,20 @@ export function AccountEditor({
               placeholder="Defaults to the account type"
               defaultValue={account?.name}
             />
+            <Field
+              name="openingBalance"
+              type="number"
+              label="Opening balance (CAD, optional)"
+              step="0.01"
+              min="-999999999999.99"
+              max="999999999999.99"
+              placeholder="0.00"
+              defaultValue={account?.openingBalance?.toFixed(2)}
+            />
+            <small>
+              Enter debt as a negative amount, e.g. -250.00 for a card balance
+              owing.
+            </small>
           </>
         )}
         <small>

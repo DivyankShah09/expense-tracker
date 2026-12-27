@@ -148,6 +148,13 @@ export default function Accounts() {
                   <AccountIcon type={a.type} />
                   <div>
                     <strong>{a.name}</strong>
+                    <small>
+                      Opening balance{" "}
+                      {a.openingBalance.toLocaleString("en-CA", {
+                        style: "currency",
+                        currency: "CAD",
+                      })}
+                    </small>
                     {a.name.toLowerCase() !== a.type.toLowerCase() && (
                       <small>{a.type}</small>
                     )}

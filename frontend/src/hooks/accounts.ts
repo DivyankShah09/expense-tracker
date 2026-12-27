@@ -14,6 +14,7 @@ export const accountTypes = [
   "Other",
 ] as const;
 export type Account = {
+  openingBalance: number;
   id: number;
   name: string;
   type: (typeof accountTypes)[number];

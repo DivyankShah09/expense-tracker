@@ -18,11 +18,19 @@ const name = z.string().trim().min(1).max(80);
 export const institutionInput = z.object({ name }).strict();
 export const accountInput = institutionInput.extend({
   type: z.enum(accountTypes),
+  openingBalance: z
+    .number()
+    .finite()
+    .min(-999999999999.99)
+    .max(999999999999.99)
+    .multipleOf(0.01)
+    .optional(),
 });
 export const newInstitution = institutionInput.extend({
   account: accountInput.optional(),
 });
 export type AccountInput = {
+  openingBalance?: number;
   name: string;
   type: (typeof accountTypes)[number];
 };
@@ -40,6 +48,14 @@ export class FinancialAccount {
   @Column() institutionId: number;
   @Column() name: string;
   @Column({ type: 'varchar' }) type: AccountInput['type'];
+  @Column({
+    type: 'numeric',
+    precision: 14,
+    scale: 2,
+    default: 0,
+    transformer: { to: (value: number) => value, from: Number },
+  })
+  openingBalance: number;
 }
 
 export async function requireAccount(

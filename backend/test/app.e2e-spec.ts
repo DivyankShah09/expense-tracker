@@ -349,7 +349,10 @@ it('groups owner-only accounts and protects linked records', async () => {
   const created = await api()
     .post(path)
     .set('Authorization', a)
-    .send({ name: 'Maple Bank', account: { name: 'Daily', type: 'Chequing' } })
+    .send({
+      name: 'Maple Bank',
+      account: { name: 'Daily', type: 'Chequing', openingBalance: 1234.56 },
+    })
     .expect(201);
   const bank = path + '/' + created.body.data.id;
   const accountId = created.body.data.account.id;
@@ -377,7 +380,7 @@ it('groups owner-only accounts and protects linked records', async () => {
   await api()
     .post(bank + '/accounts')
     .set('Authorization', a)
-    .send({ name: 'Visa', type: 'Credit card' })
+    .send({ name: 'Visa', type: 'Credit card', openingBalance: -45.67 })
     .expect(201);
   await api()
     .post(path)
@@ -389,7 +392,16 @@ it('groups owner-only accounts and protects linked records', async () => {
     .expect(201);
   expect((await api().get(path).set('Authorization', b)).body.data).toEqual([]);
   const mine = (await api().get(path).set('Authorization', a)).body.data;
-  expect(mine[0].accounts).toHaveLength(3);
+  expect(mine[0].accounts.map((x) => x.openingBalance)).toEqual([
+    1234.56, 0, -45.67,
+  ]);
+  for (const openingBalance of [1.234, 1e12, '12', null]) {
+    await api()
+      .patch(accountUrl)
+      .set('Authorization', a)
+      .send({ name: 'Daily', type: 'Chequing', openingBalance })
+      .expect(400);
+  }
   expect(mine[1].accounts[0].type).toBe('TFSA');
   await api()
     .patch(bank)
@@ -403,6 +415,17 @@ it('groups owner-only accounts and protects linked records', async () => {
     .set('Authorization', a)
     .send({ name: 'Primary', type: 'Chequing' })
     .expect(200);
+  const balance = async () =>
+    (await api().get(path).set('Authorization', a)).body.data[0].accounts.find(
+      (x) => x.id === accountId,
+    ).openingBalance;
+  expect(await balance()).toBe(1234.56);
+  await api()
+    .patch(accountUrl)
+    .set('Authorization', a)
+    .send({ name: 'Primary', type: 'Chequing', openingBalance: 0 })
+    .expect(200);
+  expect(await balance()).toBe(0);
   for (const url of ['/incomes', '/expenses']) {
     const input = url === '/incomes' ? income : expense;
     await api()

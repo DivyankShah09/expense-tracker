@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS expense_tracker.financial_account (
   FOREIGN KEY ("userId", "institutionId")
     REFERENCES expense_tracker.institution ("userId", id)
 );
+ALTER TABLE expense_tracker.financial_account
+  ADD COLUMN IF NOT EXISTS "openingBalance" numeric(14,2) NOT NULL DEFAULT 0;
 CREATE UNIQUE INDEX IF NOT EXISTS account_name_per_institution
   ON expense_tracker.financial_account ("institutionId", lower(name));
 ALTER TABLE expense_tracker.institution ENABLE ROW LEVEL SECURITY;

@@ -4,14 +4,16 @@ const banks: Institution[] = [
     id: 1,
     name: "Maple Bank",
     accounts: [
-      { id: 10, type: "Chequing", name: "Chequing" },
-      { id: 11, type: "Credit card", name: "Visa" },
+      { openingBalance: 0, id: 10, type: "Chequing", name: "Chequing" },
+      { openingBalance: 0, id: 11, type: "Credit card", name: "Visa" },
     ],
   },
   {
     id: 2,
     name: "Wealthsimple",
-    accounts: [{ id: 20, type: "TFSA", name: "Investments" }],
+    accounts: [
+      { openingBalance: 0, id: 20, type: "TFSA", name: "Investments" },
+    ],
   },
 ];
 test("distinguishes account nicknames, types and institutions", () => {

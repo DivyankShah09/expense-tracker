@@ -14,9 +14,9 @@ export class InstitutionsService {
       }),
     ]);
     const grouped = new Map<number, Array<AccountInput & { id: number }>>();
-    for (const { id, name, type, institutionId } of accounts) {
+    for (const { id, name, type, openingBalance, institutionId } of accounts) {
       const rows = grouped.get(institutionId) ?? [];
-      rows.push({ id, name, type });
+      rows.push({ id, name, type, openingBalance });
       grouped.set(institutionId, rows);
     }
     return institutions.map(({ id, name }) => ({
@@ -60,7 +60,7 @@ export class InstitutionsService {
       userId,
       institutionId,
     });
-    return { id, ...input };
+    return { id, openingBalance: 0, ...input };
   }
   async editAccount(userId: number, id: number, input: AccountInput) {
     const result = await this.db.update(
