@@ -10,6 +10,7 @@ interface AddRecurringExpenseRequest {
   description: string;
   amount: number;
   date: string;
+  accountId?: number | null;
   category: string;
   frequency: string;
 }

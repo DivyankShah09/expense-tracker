@@ -1,3 +1,6 @@
+import { accountMatcher } from "../hooks/accounts";
+import { AccountFilter } from "./AccountEditor";
+import { useInstitutions, accountNames } from "../hooks/accounts";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -37,6 +40,7 @@ export function Activity({
   rows: Entry[];
   empty?: string;
 }) {
+  const names = accountNames(useInstitutions().data);
   const [selected, select] = useState<Entry>();
   const income = useDeleteIncome(),
     expense = useDeleteExpense();
@@ -61,6 +65,14 @@ export function Activity({
           <div className="row-name">
             <strong>{row.title}</strong>
             <small>{row.description}</small>
+            {row.accountId && (
+              <small
+                className="source-account"
+                title={names.get(row.accountId)}
+              >
+                {names.get(row.accountId)}
+              </small>
+            )}
           </div>
           <span className="row-cat">
             {row.category ? labelOf(row.category) : "Income"}
@@ -109,6 +121,8 @@ export function Activity({
   );
 }
 export function History({ income = false }: { income?: boolean }) {
+  const banks = useInstitutions();
+  const [account, setAccount] = useState("");
   const [search, setSearch] = useState(""),
     [start, setStart] = useState(""),
     [end, setEnd] = useState(""),
@@ -119,8 +133,10 @@ export function History({ income = false }: { income?: boolean }) {
     incomes = useGetIncomes(undefined, income);
   const query = income ? incomes : expenses;
   const entries: Entry[] = query.data?.data || [];
+  const matchesAccount = accountMatcher(banks.data || [], account);
   const filtered = entries.filter(
     (r) =>
+      matchesAccount(r.accountId) &&
       (!category || r.category === category) &&
       (!start || r.date >= start) &&
       (!end || r.date <= end) &&
@@ -160,6 +176,10 @@ export function History({ income = false }: { income?: boolean }) {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </span>
+          </label>
+          <label>
+            Account
+            <AccountFilter value={account} onChange={setAccount} />
           </label>
           {!income && (
             <label>
@@ -205,6 +225,7 @@ export function History({ income = false }: { income?: boolean }) {
               setStart("");
               setEnd("");
               setMax("");
+              setAccount("");
               setCategory("");
               setPage(0);
             }}

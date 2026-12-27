@@ -14,6 +14,18 @@ Shared forms, transaction rows, dialogs, and theme controls live in `frontend/sr
 
 ## Features
 
+### Financial institutions
+
+Open **Accounts** to add a bank or brokerage and its accounts. For example,
+add chequing and Visa accounts at one bank and a TFSA at Wealthsimple.
+These are manual labels. The app never asks for bank credentials or syncs balances.
+
+Choose an account when entering income or expenses, or use **Add account**
+without leaving the draft. Recurring expenses carry the account forward.
+Filter the dashboard and history by institution, account or unassigned entries.
+Linked accounts must be unlinked before deletion.
+
+
 1. **User Authentication (Login & Signup):** Secure user registration and login system to ensure personalized data management.
 2. **Expense Management:** Add, edit, and delete expenses with details such as amount, category, date, and description.
 3. **Expense Categorization:** Organize expenses into categories for better tracking and analysis.
@@ -70,7 +82,7 @@ Shared forms, transaction rows, dialogs, and theme controls live in `frontend/sr
 1. Use Node 22. From `backend/`, run `npm ci`.
 2. In a fresh Supabase project, run [supabase.sql](backend/sql/supabase.sql)
    in SQL Editor as the database owner. It creates the private `expense_tracker`
-   schema, six tables, indexes and ten categories. It includes password recovery.
+   schema, eight tables, indexes and ten categories. It includes password recovery.
    You can rerun it without dropping records. It does not migrate existing data or
    alter pre-existing tables to match new definitions.
 3. Open **Connect** and copy the **Session pooler** URI (port 5432). Use the
@@ -104,6 +116,15 @@ RLS is enabled without browser policies. The database owner can access all
 rows. NestJS scopes account queries and writes to the authenticated user.
 
 ## Upgrading an existing Supabase installation
+
+### Financial institutions
+
+Before starting the updated API, back up the database and run
+[financial-institutions.sql](backend/migrations/financial-institutions.sql)
+in the Supabase SQL Editor. Existing transactions and schedules remain
+unassigned. Fresh installations already include this change in `supabase.sql`.
+
+### Sessions and recurrence
 
 Stop old backend workers first. Take a database backup and run
 [sessions-and-recurrence.sql](backend/migrations/sessions-and-recurrence.sql)

@@ -1,3 +1,5 @@
+import { AccountEditor, AccountOptions } from "./AccountEditor";
+import { useInstitutions } from "../hooks/accounts";
 import { FormEvent, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -17,6 +19,9 @@ import { Back, Field, labelOf, Loading, Empty, today } from "./ui";
 
 export function TransactionForm({ income = false }: { income?: boolean }) {
   const { id } = useParams();
+  const banks = useInstitutions();
+  const [adding, setAdding] = useState(false);
+  const [picked, pick] = useState<string>();
   const expenseData = useGetExpenseById(id, !!id && !income),
     incomeData = useGetIncomeById(id, !!id && income);
   const query = income ? incomeData : expenseData;
@@ -33,6 +38,7 @@ export function TransactionForm({ income = false }: { income?: boolean }) {
     title = (id ? "Edit " : "Add ") + type;
   const back = income ? "/list-all-incomes" : "/list-all-expenses";
   const data = query.data?.data;
+  const selected = picked ?? String(data?.accountId ?? "");
   if (id && query.isLoading) return <Loading />;
   if (id && !data)
     return (
@@ -50,6 +56,7 @@ export function TransactionForm({ income = false }: { income?: boolean }) {
       description: get("description"),
       amount: Number(get("amount")),
       date: get("date"),
+      accountId: selected ? Number(selected) : null,
     };
     const expense = { ...base, category: get("category") };
     setError("");
@@ -140,6 +147,42 @@ export function TransactionForm({ income = false }: { income?: boolean }) {
               </label>
             )}
           </div>
+          <div className="account-field">
+            <div>
+              <label htmlFor="account">Financial account (optional)</label>
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => setAdding(true)}
+              >
+                + Add account
+              </button>
+            </div>
+            <select
+              id="account"
+              value={selected}
+              onChange={(e) => pick(e.target.value)}
+              disabled={banks.isPending || banks.isError}
+            >
+              <option value="">
+                {banks.isPending
+                  ? "Loading accounts…"
+                  : banks.isError
+                    ? "Accounts unavailable"
+                    : "Unassigned"}
+              </option>
+              <AccountOptions institutions={banks.data || []} />
+            </select>
+            {banks.isError && (
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => banks.refetch()}
+              >
+                Retry loading accounts
+              </button>
+            )}
+          </div>
           <label>
             Description
             <textarea
@@ -190,6 +233,16 @@ export function TransactionForm({ income = false }: { income?: boolean }) {
           </div>
         </form>
       </section>
+      {adding && (
+        <AccountEditor
+          target={{ kind: "account" }}
+          onClose={() => setAdding(false)}
+          onSave={(key) => {
+            setAdding(false);
+            if (key) pick(String(key));
+          }}
+        />
+      )}
     </div>
   );
 }

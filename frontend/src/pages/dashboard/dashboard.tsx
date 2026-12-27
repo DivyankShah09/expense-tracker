@@ -1,3 +1,5 @@
+import { accountMatcher, useInstitutions } from "../../hooks/accounts";
+import { AccountFilter } from "../../components/AccountEditor";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -28,8 +30,13 @@ export default function Dashboard() {
     [end, setEnd] = useState("");
   const expenses = useGetExpenses(year),
     incomes = useGetIncomes(year);
+  const [account, setAccount] = useState("");
+  const banks = useInstitutions();
+  const matchesAccount = accountMatcher(banks.data || [], account);
   const filter = (r: Entry) =>
-    (!start || r.date >= start) && (!end || r.date <= end);
+    matchesAccount(r.accountId) &&
+    (!start || r.date >= start) &&
+    (!end || r.date <= end);
   const spent = (expenses.data?.data || []).filter(filter),
     earned = (incomes.data?.data || []).filter(filter);
   const latest = [...spent, ...earned]
@@ -71,6 +78,9 @@ export default function Dashboard() {
               ),
             )}
           </select>
+        </label>
+        <label className="scope">
+          <AccountFilter value={account} onChange={setAccount} />
         </label>
         <details>
           <summary>{start || end ? "Custom dates" : "Filter dates"}</summary>

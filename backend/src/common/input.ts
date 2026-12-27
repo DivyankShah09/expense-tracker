@@ -82,6 +82,7 @@ export const income = z
         'Use at most two decimal places',
       ),
     date: day,
+    accountId: z.number().int().positive().max(2147483647).nullish(),
   })
   .strict();
 export const expense = income.extend({ category: text(60) });
@@ -94,6 +95,7 @@ export type Entry = {
   amount: number;
   date: string;
   category?: string;
+  accountId?: number | null;
 };
 export type Schedule = Entry & { category: string; frequency: string };
 export const nonEmpty = (v: object) => Object.keys(v).length > 0;

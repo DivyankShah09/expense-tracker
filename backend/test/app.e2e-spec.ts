@@ -1,3 +1,4 @@
+import { InstitutionsModule } from '../src/institutions/institutions.module';
 import { Test } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -65,6 +66,7 @@ beforeAll(async () => {
         retryAttempts: 1,
       }),
       AuthModule,
+      InstitutionsModule,
       ExpenseModule,
       IncomeModule,
       RecurringExpenseModule,
@@ -91,6 +93,19 @@ beforeAll(async () => {
  INSERT INTO expense_tracker.recurring_expense (title,description,amount,"nextDate",frequency,"userId","categoryId") VALUES ('Before','Before',10,'2026-01-31','monthly',1,1)`);
   await db.query(migration);
   await db.query(migration);
+  const institutionsSQL = readFileSync(
+    'migrations/financial-institutions.sql',
+    'utf8',
+  );
+  await db.query(institutionsSQL);
+  await db.query(institutionsSQL);
+  expect(
+    (
+      await db.query(
+        'SELECT "accountId" FROM expense_tracker.recurring_expense',
+      )
+    )[0].accountId,
+  ).toBeNull();
   await db.query(schema);
   expect(
     (
@@ -327,6 +342,141 @@ it('creates an initial expense atomically and rejects unknown categories', async
     .delete(path + '/' + body.data.id)
     .set('Authorization', a)
     .expect(200);
+});
+it('groups owner-only accounts and protects linked records', async () => {
+  const path = '/institutions';
+  await api().get(path).expect(401);
+  const created = await api()
+    .post(path)
+    .set('Authorization', a)
+    .send({ name: 'Maple Bank', account: { name: 'Daily', type: 'Chequing' } })
+    .expect(201);
+  const bank = path + '/' + created.body.data.id;
+  const accountId = created.body.data.account.id;
+  const accountUrl = path + '/accounts/' + accountId;
+  await api()
+    .post(path)
+    .set('Authorization', a)
+    .send({ name: ' maple bank ' })
+    .expect(409);
+  await api()
+    .post(bank + '/accounts')
+    .set('Authorization', b)
+    .send({ name: 'Other', type: 'Savings' })
+    .expect(404);
+  await api()
+    .post(bank + '/accounts')
+    .set('Authorization', a)
+    .send({ name: 'Unknown', type: 'invalid' })
+    .expect(400);
+  await api()
+    .post(bank + '/accounts')
+    .set('Authorization', a)
+    .send({ name: 'Rainy day', type: 'Savings' })
+    .expect(201);
+  await api()
+    .post(bank + '/accounts')
+    .set('Authorization', a)
+    .send({ name: 'Visa', type: 'Credit card' })
+    .expect(201);
+  await api()
+    .post(path)
+    .set('Authorization', a)
+    .send({
+      name: 'Wealthsimple',
+      account: { name: 'Investments', type: 'TFSA' },
+    })
+    .expect(201);
+  expect((await api().get(path).set('Authorization', b)).body.data).toEqual([]);
+  const mine = (await api().get(path).set('Authorization', a)).body.data;
+  expect(mine[0].accounts).toHaveLength(3);
+  expect(mine[1].accounts[0].type).toBe('TFSA');
+  await api()
+    .patch(bank)
+    .set('Authorization', b)
+    .send({ name: 'Changed' })
+    .expect(404);
+  await api().delete(accountUrl).set('Authorization', b).expect(404);
+  await api().delete(bank).set('Authorization', a).expect(409);
+  await api()
+    .patch(accountUrl)
+    .set('Authorization', a)
+    .send({ name: 'Primary', type: 'Chequing' })
+    .expect(200);
+  for (const url of ['/incomes', '/expenses']) {
+    const input = url === '/incomes' ? income : expense;
+    await api()
+      .post(url)
+      .set('Authorization', b)
+      .send({ ...input, accountId })
+      .expect(400);
+    const { body } = await api()
+      .post(url)
+      .set('Authorization', a)
+      .send({ ...input, accountId })
+      .expect(201);
+    const record = url + '/' + body.data.id;
+    await api()
+      .patch(record)
+      .set('Authorization', a)
+      .send({ title: 'Edited' })
+      .expect(200);
+    expect(
+      (await api().get(record).set('Authorization', a)).body.data.accountId,
+    ).toBe(accountId);
+    await api().delete(accountUrl).set('Authorization', a).expect(409);
+    await api()
+      .patch(record)
+      .set('Authorization', a)
+      .send({ accountId: null })
+      .expect(200);
+    expect(
+      (await api().get(record).set('Authorization', a)).body.data.accountId,
+    ).toBeNull();
+    await api()
+      .patch(record)
+      .set('Authorization', a)
+      .send({ accountId: mine[1].accounts[0].id })
+      .expect(200);
+    expect(
+      (await api().get(record).set('Authorization', a)).body.data.accountId,
+    ).toBe(mine[1].accounts[0].id);
+  }
+  await expect(
+    db.query(
+      `UPDATE expense_tracker.income SET "userId"=$1 WHERE "accountId"=$2`,
+      [second.body.data.id, mine[1].accounts[0].id],
+    ),
+  ).rejects.toMatchObject({ code: '23503' });
+  const schedule = {
+    ...expense,
+    accountId,
+    date: '2098-01-01',
+    frequency: 'monthly',
+  };
+  await api()
+    .post('/recurring-expenses')
+    .set('Authorization', b)
+    .send(schedule)
+    .expect(400);
+  await api()
+    .post('/recurring-expenses')
+    .set('Authorization', a)
+    .send(schedule)
+    .expect(201);
+  await api().delete(accountUrl).set('Authorization', a).expect(409);
+  await schedules.processDue(new Date('2098-02-02T00:00:00Z'));
+  const posted = await api()
+    .get('/expenses?year=2098')
+    .set('Authorization', a)
+    .expect(200);
+  expect(posted.body.data.map((r) => r.accountId)).toEqual([
+    accountId,
+    accountId,
+  ]);
+  const unused =
+    path + '/accounts/' + mine[0].accounts.find((x) => x.type === 'Savings').id;
+  await api().delete(unused).set('Authorization', a).expect(200);
 });
 it('rotates the cookie once, denies cross-origin refresh, and revokes access on logout', async () => {
   const old = cookie(second);

@@ -1,0 +1,30 @@
+import { accountMatcher, accountNames, Institution } from "./accounts";
+const banks: Institution[] = [
+  {
+    id: 1,
+    name: "Maple Bank",
+    accounts: [
+      { id: 10, type: "Chequing", name: "Chequing" },
+      { id: 11, type: "Credit card", name: "Visa" },
+    ],
+  },
+  {
+    id: 2,
+    name: "Wealthsimple",
+    accounts: [{ id: 20, type: "TFSA", name: "Investments" }],
+  },
+];
+test("distinguishes account nicknames, types and institutions", () => {
+  expect(Array.from(accountNames(banks).values())).toEqual([
+    "Maple Bank · Chequing",
+    "Maple Bank · Visa (Credit card)",
+    "Wealthsimple · Investments (TFSA)",
+  ]);
+});
+test("filters by institution, account and unassigned transactions", () => {
+  const ids = [10, 11, 20, null, undefined];
+  expect(ids.filter(accountMatcher(banks, ""))).toEqual(ids);
+  expect(ids.filter(accountMatcher(banks, "bank:1"))).toEqual([10, 11]);
+  expect(ids.filter(accountMatcher(banks, "20"))).toEqual([20]);
+  expect(ids.filter(accountMatcher(banks, "none"))).toEqual([null, undefined]);
+});

@@ -1,0 +1,118 @@
+.bank-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 365px), 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.bank-heading,
+.bank-row,
+.bank-label,
+.account-field > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.bank-heading {
+  padding-bottom: 20px;
+}
+.bank-heading .badge {
+  background: var(--green);
+  color: var(--contrast);
+}
+.bank-row {
+  border-top: 1px solid var(--border);
+  padding: 15px 0;
+}
+.bank-row small,
+.bank-heading small {
+  display: block;
+}
+.bank-row > div,
+.bank-heading > div,
+.bank-label,
+.account-editor h2,
+dialog h2 {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.bank .row-actions {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.bank .text-link {
+  border-top: 1px solid var(--border);
+  width: 100%;
+  padding-top: 17px;
+  justify-content: center;
+}
+.account-editor {
+  width: 430px;
+}
+.account-editor form,
+.account-field {
+  display: grid;
+  gap: 17px;
+}
+.account-field {
+  gap: 7px;
+  min-width: 0;
+}
+.account-field > div {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.account-editor form {
+  margin-top: 20px;
+}
+.bank-label,
+.source-account {
+  color: var(--green);
+  font-weight: 600;
+}
+.source-account {
+  display: block;
+  font-size: 12px;
+}
+.account-editor h2 {
+  flex: 1;
+}
+@media (max-width: 420px) {
+  .bank-heading,
+  .bank-row {
+    gap: 8px;
+  }
+  .bank .row-actions .icon {
+    width: 30px;
+  }
+  .rail nav a {
+    font-size: 10px;
+    letter-spacing: -0.04em;
+  }
+  .rail nav a span {
+    letter-spacing: inherit;
+  }
+  .rail nav {
+    gap: 1px;
+    padding-inline: 3px;
+  }
+  .rail nav a {
+    padding-inline: 0;
+  }
+}
+.period .scope {
+  max-width: min(245px, 100%);
+  min-width: 0;
+}
+.period .scope select {
+  text-overflow: ellipsis;
+}
+@media (max-width: 760px) {
+  .period .scope {
+    max-width: calc(100% - 115px);
+  }
+  .period .range {
+    left: 0;
+    max-width: calc(100vw - 35px);
+  }
+}

@@ -34,8 +34,11 @@ export class RecurringExpense {
   @Column()
   billingDay: number;
 
-  @Column({default:true})
+  @Column({ default: true })
   active: boolean;
+
+  @Column({ type: 'integer', nullable: true })
+  accountId: number | null;
 
   constructor(recurringExpense: Partial<RecurringExpense>) {
     Object.assign(this, recurringExpense);

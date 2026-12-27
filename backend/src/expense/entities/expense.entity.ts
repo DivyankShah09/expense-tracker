@@ -28,11 +28,14 @@ export class Expense {
   @ManyToOne(() => User, (user) => user.expenses, { nullable: false })
   user: User;
 
-  @Column({type:'integer',nullable:true})
+  @Column({ type: 'integer', nullable: true })
   scheduleId: number;
 
-  @Column({type:'date',nullable:true})
+  @Column({ type: 'date', nullable: true })
   scheduledDate: string;
+
+  @Column({ type: 'integer', nullable: true })
+  accountId: number | null;
 
   constructor(expense: Partial<Expense>) {
     Object.assign(this, expense);

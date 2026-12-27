@@ -1,5 +1,6 @@
 export interface Expense {
   id?: number;
+  accountId?: number | null;
   title: string;
   description: string;
   amount: number;

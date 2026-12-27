@@ -9,6 +9,7 @@ interface AddIncomeRequest {
   description: string;
   amount: number;
   date: string;
+  accountId?: number | null;
 }
 
 interface AddIncomeResponse {

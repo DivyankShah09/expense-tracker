@@ -23,6 +23,9 @@ export class Income {
   @ManyToOne(() => User, (user) => user.incomes, { nullable: false })
   user: User;
 
+  @Column({ type: 'integer', nullable: true })
+  accountId: number | null;
+
   constructor(income: Partial<Income>) {
     Object.assign(this, income);
   }

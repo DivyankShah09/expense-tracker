@@ -1,3 +1,4 @@
+import Accounts from "./pages/accounts/Accounts";
 import Schedules from "./pages/expense/schedules";
 import {
   BrowserRouter as Router,
@@ -49,6 +50,7 @@ function App() {
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route element={<PrivateRoutes />}>
+            <Route path="/accounts" element={<Accounts />} />
             <Route path="/add-income" element={<AddIncome />} />
             <Route path="/edit-income/:id" element={<AddIncome />} />
             <Route path="/add-expense" element={<AddExpense />} />

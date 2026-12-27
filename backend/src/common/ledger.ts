@@ -1,3 +1,4 @@
+import { requireAccount } from '../institutions/accounts';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { Entry, Filters } from './input';
@@ -41,6 +42,7 @@ export class Ledger {
   private rows(userId: number, f: Filters) {
     const query = this.scoped(userId, f).select([
       'entry.id AS id',
+      'entry.accountId AS "accountId"',
       'entry.title AS title',
       'entry.description AS description',
       'entry.amount::double precision AS amount',
@@ -59,7 +61,8 @@ export class Ledger {
     if (!result) throw new NotFoundException('Record not found');
     return result;
   }
-  private async fields(input: Partial<Entry>) {
+  private async fields(userId: number, input: Partial<Entry>) {
+    await requireAccount(this.records.manager, userId, input.accountId);
     const { category, date, ...values } = input;
     return {
       ...values,
@@ -76,7 +79,7 @@ export class Ledger {
   }
   async create(userId: number, input: Entry) {
     const row = this.records.create({
-      ...(await this.fields(input)),
+      ...(await this.fields(userId, input)),
       user: { id: userId },
     });
     return { id: (await this.records.save(row)).id };
@@ -84,7 +87,7 @@ export class Ledger {
   async update(userId: number, id: number, input: Partial<Entry>) {
     const result = await this.records.update(
       { id, user: { id: userId } },
-      await this.fields(input),
+      await this.fields(userId, input),
     );
     if (!result.affected) throw new NotFoundException('Record not found');
     return { id };

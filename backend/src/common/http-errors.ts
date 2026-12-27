@@ -1,7 +1,9 @@
+import { QueryFailedError } from 'typeorm';
 import {
   ArgumentsHost,
   Catch,
   ExceptionFilter,
+  ConflictException,
   HttpException,
   Logger,
 } from '@nestjs/common';
@@ -9,6 +11,33 @@ import { Response } from 'express';
 @Catch()
 export class HttpErrors implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
+    if (error instanceof QueryFailedError) {
+      const { code, constraint, table } = error.driverError as {
+        code: string;
+        constraint: string;
+        table: string;
+      };
+      if (
+        code === '23505' &&
+        ['institution_name_per_user', 'account_name_per_institution'].includes(
+          constraint,
+        )
+      ) {
+        error = new ConflictException(
+          'This name is already in use. Choose a different name.',
+        );
+      }
+      if (
+        code === '23503' &&
+        (constraint === 'owned_account' || table === 'financial_account')
+      ) {
+        error = new ConflictException(
+          constraint === 'owned_account'
+            ? 'Account unavailable or still linked to transactions or schedules.'
+            : 'Institution unavailable or still linked to accounts.',
+        );
+      }
+    }
     const res = host.switchToHttp().getResponse<Response>();
     const status =
       error instanceof HttpException
@@ -31,13 +60,11 @@ export class HttpErrors implements ExceptionFilter {
           : typeof detail === 'string'
             ? detail
             : (detail as { message?: string })?.message || 'Request rejected';
-    res
-      .status(status)
-      .json({
-        statusCode: status,
-        message,
-        statusMessage: message,
-        data: null,
-      });
+    res.status(status).json({
+      statusCode: status,
+      message,
+      statusMessage: message,
+      data: null,
+    });
   }
 }

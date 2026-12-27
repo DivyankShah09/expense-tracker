@@ -1,3 +1,4 @@
+import { requireAccount } from '../institutions/accounts';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { EntityManager, LessThan } from 'typeorm';
 import { Schedule } from '../common/input';
@@ -32,6 +33,7 @@ export class RecurringExpenseService {
   async create(owner: number, input: Schedule) {
     return this.db.transaction(async (tx) => {
       const { date, category, ...fields } = input;
+      await requireAccount(tx, owner, input.accountId);
       const start = calendarDate(date);
       const schedule = await tx.save(
         RecurringExpense,
@@ -90,6 +92,7 @@ export class RecurringExpenseService {
         user: { id: s.user.id },
         date: s.nextDate,
         scheduleId: s.id,
+        accountId: s.accountId,
         scheduledDate: s.nextDate.toISOString().slice(0, 10),
       });
       s.nextDate = nextOccurrence(s.nextDate, s.frequency, s.billingDay);

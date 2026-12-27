@@ -1,3 +1,4 @@
+import { useInstitutions, accountNames } from "../../hooks/accounts";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import {
@@ -20,6 +21,7 @@ import {
 } from "../../components/ui";
 type Schedule = {
   id: number;
+  accountId?: number | null;
   title: string;
   amount: number;
   frequency: string;
@@ -28,6 +30,7 @@ type Schedule = {
 };
 const path = "/recurring-expenses";
 export default function Schedules() {
+  const names = accountNames(useInstitutions().data);
   const query = useQuery({
     queryKey: ["recurring", currentUser()],
     queryFn: async () =>
@@ -73,6 +76,11 @@ export default function Schedules() {
               </span>
               <div className="row-name">
                 <strong>{s.title}</strong>
+                {s.accountId && (
+                  <small className="source-account">
+                    {names.get(s.accountId)}
+                  </small>
+                )}
                 <small>
                   {labelOf(s.frequency)} · Next due {dateLabel(s.nextDate)}
                 </small>
