@@ -1,226 +1,193 @@
-import { ExpenseCategoryYearlyBarChart } from "../../components/chart/ExpenseCategoryYearlyBarChart";
-import { IncomeExpenseYearlyBarChart } from "../../components/chart/IncomeExpenseYearlyBarChart";
-import { ExpenseTable } from "../../components/table/ExpenseTable";
-import { IncomeTable } from "../../components/table/IncomeTable";
-import { SubHeaderText } from "../../components/text/SubHeaderText";
-import { ExpenseCategoryEnum } from "../../enums/expenseCategoryEnum";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
-  useGetExpenseByMonthCategory,
-  useGetExpenseByYearAndUserId,
-} from "../../hooks/expense/getExpenseHook";
-import { useGetIncomeByYearAndUserId } from "../../hooks/income/getIncomeHook";
-import DatePickerInput from "../../components/input/DatePickerInput";
-import { useEffect, useState } from "react";
-import { toast } from "react-toastify";
-import ExpenseCategoryPieChart from "../../components/chart/ExpenseCategoryPieChart";
-import { HourGlassLoader } from "../../components/loader/HourGlassLoader";
-import { Expense } from "../../interfaces/Expense";
-import { Income } from "../../interfaces/Income";
+  ArrowDownLeft,
+  ArrowUpRight,
+  Wallet,
+  CalendarDays,
+  ArrowRight,
+} from "lucide-react";
+import { useGetExpenses } from "../../hooks/expense/getExpenseHook";
+import { useGetIncomes } from "../../hooks/income/getIncomeHook";
+import { displayName } from "../../utils/api";
 import {
-  aggregateDataByMonth,
-  calculateTotal,
-  filterDataByDateRange,
-} from "../../utils/data-filter-util";
-import {
-  generateExpenseCategoryPieChartData,
-  generateIncomeExpenseData,
-  generateMonthlyExpenseData,
-} from "../../utils/chart-data-util";
-
-const Dashboard = () => {
-  const userId = localStorage.getItem("userId") || "0";
-  const userName = localStorage.getItem("name") || " ";
-
-  const [startDate, setStartDate] = useState<string>("");
-  const [endDate, setEndDate] = useState<string>("");
-
-  const start = startDate ? new Date(startDate).getTime() : null; // Start date as timestamp
-  const end = endDate
-    ? new Date(new Date(endDate).setHours(23, 59, 59, 999) + 1).getTime() // End date set to the end of the day
-    : null;
-
-  const categories = Object.values(ExpenseCategoryEnum).map((category) =>
-    category.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase())
-  );
-
-  // Get Income api
-  const { data: incomeData, isLoading: incomeLoading } =
-    useGetIncomeByYearAndUserId(
-      userId,
-      new Date().getFullYear().toString(),
-      true
-    );
-
-  // Get Expense api
-  const { data: expenseData, isLoading: expenseLoading } =
-    useGetExpenseByYearAndUserId(
-      userId,
-      new Date().getFullYear().toString(),
-      true
-    );
-
-  // Get Expense by month and category api
-  const {
-    data: expenseDataByMonthCategory,
-    isLoading: expenseMonthCategoryLoading,
-  } = useGetExpenseByMonthCategory(
-    userId,
-    new Date().getFullYear().toString(),
-    true,
-    startDate,
-    endDate
-  );
-
-  // Filtering Income Data
-  let filteredIncomeData: Income[] | undefined = incomeData?.data;
-  let filteredExpenseData: Expense[] | undefined = expenseData?.data;
-
-  // UseEffect to handle validation of start and end dates
-  useEffect(() => {
-    if (start && end && start >= end) {
-      toast.error("From date cannot be after To date.");
-    }
-  }, [start, end]);
-
-  if (start && end && start < end) {
-    filteredIncomeData = filterDataByDateRange(incomeData?.data, start, end);
-    filteredExpenseData = filterDataByDateRange(expenseData?.data, start, end);
-  } else {
-    // Handle the case where the date range is invalid, e.g., use the full data or do nothing
-    filteredIncomeData = incomeData?.data;
-    filteredExpenseData = expenseData?.data;
-  }
-
-  // Aggregation for Monthly Income and Expense
-  const monthlyIncomeSum = aggregateDataByMonth(filteredIncomeData || []);
-  const monthlyExpenseSum = aggregateDataByMonth(filteredExpenseData || []);
-
-  // Calculating Total Income and Expense
-  const totalIncome = calculateTotal(filteredIncomeData || []);
-  const totalExpense = calculateTotal(filteredExpenseData || []);
-
-  // Prepare Overall Income and Expense Data for Bar Chart
-  const overallIncomeExpenseData = generateIncomeExpenseData(
-    monthlyIncomeSum,
-    monthlyExpenseSum
-  );
-
-  // Preparing Monthly Expense Data by Category
-  const overallMonthlyExpenseData = generateMonthlyExpenseData({
-    data: expenseDataByMonthCategory?.data ?? [],
-  });
-
-  // Preparing Data for Expense Category Pie Chart
-  const overallExpenseCategoryPieChartData =
-    generateExpenseCategoryPieChartData(categories, filteredExpenseData);
-
+  AddLink,
+  PageTitle,
+  Loading,
+  Field,
+  money,
+  today,
+  Empty,
+} from "../../components/ui";
+import { Activity, Entry, total } from "../../components/Activity";
+import { Insights } from "../../components/chart/Insights";
+export default function Dashboard() {
+  const current = today().slice(0, 4);
+  const [year, setYear] = useState(current),
+    [start, setStart] = useState(""),
+    [end, setEnd] = useState("");
+  const expenses = useGetExpenses(year),
+    incomes = useGetIncomes(year);
+  const filter = (r: Entry) =>
+    (!start || r.date >= start) && (!end || r.date <= end);
+  const spent = (expenses.data?.data || []).filter(filter),
+    earned = (incomes.data?.data || []).filter(filter);
+  const latest = [...spent, ...earned]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 6);
+  const incoming = total(earned),
+    outgoing = total(spent);
+  const reset = () => {
+    setStart("");
+    setEnd("");
+  };
   return (
     <>
-      {incomeLoading || expenseLoading || expenseMonthCategoryLoading ? (
-        // Default values shown
-        <HourGlassLoader />
+      <PageTitle
+        title="Overview"
+        subtitle={
+          "Hello " +
+          displayName().split(" ")[0] +
+          ", here’s your financial summary."
+        }
+      >
+        <AddLink income />
+        <AddLink />
+      </PageTitle>
+      <div className="period">
+        <label>
+          <CalendarDays />
+          <select
+            aria-label="Year"
+            value={year}
+            onChange={(e) => {
+              setYear(e.target.value);
+              reset();
+            }}
+          >
+            {Array.from({ length: 22 }, (_, i) => Number(current) + 1 - i).map(
+              (y) => (
+                <option key={y}>{y}</option>
+              ),
+            )}
+          </select>
+        </label>
+        <details>
+          <summary>{start || end ? "Custom dates" : "Filter dates"}</summary>
+          <div className="range panel">
+            <Field
+              label="From"
+              type="date"
+              min={year + "-01-01"}
+              max={year + "-12-31"}
+              value={start}
+              onChange={(e) => setStart(e.target.value)}
+            />
+            <Field
+              label="To"
+              type="date"
+              min={year + "-01-01"}
+              max={year + "-12-31"}
+              value={end}
+              onChange={(e) => setEnd(e.target.value)}
+            />
+            <button className="text-link" onClick={reset}>
+              Reset dates
+            </button>
+            <button
+              className="btn"
+              onClick={(e) =>
+                e.currentTarget.closest("details")?.removeAttribute("open")
+              }
+            >
+              Done
+            </button>
+          </div>
+        </details>
+        {(start || end) && (
+          <button className="text-link" onClick={reset}>
+            {start || year + "-01-01"} – {end || year + "-12-31"} ×
+          </button>
+        )}
+      </div>
+      {start && end && start > end ? (
+        <p role="alert">Choose an end date on or after the start date.</p>
+      ) : expenses.isLoading || incomes.isLoading ? (
+        <Loading />
+      ) : expenses.isError || incomes.isError ? (
+        <Empty title="Could not load your overview">
+          <button
+            className="text-link"
+            onClick={() => {
+              expenses.refetch();
+              incomes.refetch();
+            }}
+          >
+            Try again
+          </button>
+        </Empty>
       ) : (
         <>
-          <div className="p-4  min-h-[90vh]">
-            <div className="px-5 flex flex-row">
-              <div>
-                <h1 className="w-fit text-3xl font-bold mr-1 py-3">
-                  Hello {userName}
-                </h1>
-              </div>
-              <div className="flex flex-row ml-auto">
-                <div className="flex flex-row">
-                  <label className="block text-lg font-medium h-12 m-2 p-2">
-                    From
-                  </label>
-                  <DatePickerInput
-                    value={startDate}
-                    onChange={(value) => setStartDate(value)}
-                  />
+          <div className="metrics">
+            {[
+              {
+                label: "Net balance",
+                value:
+                  (Math.round(incoming * 100) - Math.round(outgoing * 100)) /
+                  100,
+                icon: Wallet,
+                caption: "Income minus expenses",
+              },
+              {
+                label: "Total income",
+                value: incoming,
+                icon: ArrowDownLeft,
+                caption: earned.length + " incoming",
+                to: "/list-all-incomes",
+              },
+              {
+                label: "Total expenses",
+                value: outgoing,
+                icon: ArrowUpRight,
+                caption: spent.length + " outgoing",
+                to: "/list-all-expenses",
+              },
+            ].map(({ label, value, icon: Icon, caption, to }) => (
+              <section className="panel metric" key={label}>
+                <div className="split">
+                  <span>{label}</span>
+                  <span className="badge">
+                    <Icon />
+                  </span>
                 </div>
-                <div className="flex flex-row">
-                  <label className="block text-lg font-medium h-12 m-2 p-2">
-                    To
-                  </label>
-                  <DatePickerInput
-                    value={endDate}
-                    onChange={(value) => setEndDate(value)}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-row w-full gap-4 p-2">
-              <div className="w-1/2 p-5 bg-primaryBackground rounded-xl">
-                <p>Overall Balance</p>
-                <SubHeaderText
-                  label={
-                    totalIncome
-                      ? `$ ${(totalIncome - totalExpense).toString()}`
-                      : `$ 0`
-                  }
-                />
-              </div>
-              <div className="w-1/2 p-5 bg-positiveBackground rounded-xl">
-                <p>Total Income</p>
-                <SubHeaderText label={`$ ${totalIncome}`} />
-              </div>
-              <div className="w-1/2 p-5 bg-negativeBackground rounded-xl">
-                <p className="text-xl">Total Expense</p>
-                <SubHeaderText label={`$ ${totalExpense}`} />
-              </div>
-            </div>
-            <div className="p-2 w-full">
-              <IncomeExpenseYearlyBarChart
-                overallIncomeExpenseData={overallIncomeExpenseData}
-              />
-            </div>
-            <div className="flex p-2 gap-4">
-              <div className="w-1/2">
-                <ExpenseCategoryYearlyBarChart
-                  overallMonthlyExpenseData={overallMonthlyExpenseData}
-                  categories={categories}
-                />
-              </div>
-              <div className="w-1/2">
-                <ExpenseCategoryPieChart
-                  overallExpenseCategoryData={
-                    overallExpenseCategoryPieChartData
-                  }
-                />
-              </div>
-            </div>
-            <div className="p-2">
-              <ExpenseTable
-                expenseAllData={filteredExpenseData
-                  ?.sort(
-                    (a, b) =>
-                      new Date(b.date).getTime() - new Date(a.date).getTime()
-                  )
-                  ?.slice(0, 5)}
-                headerRequired={true}
-                headerLabel="Latest Transactions - Expense"
-                colSpan={5}
-              />
-            </div>
-            <div className="p-2">
-              <IncomeTable
-                incomeAllData={filteredIncomeData
-                  ?.sort(
-                    (a, b) =>
-                      new Date(b.date).getTime() - new Date(a.date).getTime()
-                  )
-                  ?.slice(0, 5)}
-                headerRequired={true}
-                headerLabel="Latest Transactions - Income"
-                colSpan={4}
-              />
-            </div>
+                <strong>{money(value)}</strong>
+                {to ? (
+                  <Link to={to}>
+                    {caption} <ArrowRight />
+                  </Link>
+                ) : (
+                  <small>{caption}</small>
+                )}
+              </section>
+            ))}
           </div>
+          <Insights expenses={spent} incomes={earned} />
+          <section className="panel">
+            <div className="split">
+              <h2>Recent transactions</h2>
+              <div className="actions">
+                <Link className="text-link" to="/list-all-expenses">
+                  Expenses <ArrowUpRight />
+                </Link>
+                <Link className="text-link" to="/list-all-incomes">
+                  Income <ArrowUpRight />
+                </Link>
+              </div>
+            </div>
+            <Activity rows={latest} />
+          </section>
         </>
       )}
     </>
   );
-};
-
-export default Dashboard;
+}

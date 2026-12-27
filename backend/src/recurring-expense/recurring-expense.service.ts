@@ -1,141 +1,142 @@
-import { Injectable } from '@nestjs/common';
-import { RecurringExpenseDto } from './dto/recurring-expense.dto';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { EntityManager, LessThan } from 'typeorm';
+import { Schedule } from '../common/input';
+import { categoryFor, calendarDate } from '../common/ledger';
+import { Category } from '../category/entities/category.entity';
+import { Expense } from '../expense/entities/expense.entity';
 import { RecurringExpense } from './entities/recurring-expense.entity';
-import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
-import { UserService } from 'src/user/user.service';
-import { CategoryService } from 'src/category/category.service';
-import { User } from 'src/user/entities/user.entity';
-import { ApiResponse } from 'src/common/utils/api-response.util';
-import { ExpenseService } from 'src/expense/expense.service';
-import { UpdateRecurringExpenseDto } from './dto/update-recurring-expense.dto';
+
+const days = { daily: 1, weekly: 7, 'bi-weekly': 14, 'tri-weekly': 21 };
+export function nextOccurrence(
+  date: Date,
+  frequency: string,
+  billingDay: number,
+) {
+  const next = new Date(date);
+  if (frequency === 'monthly') {
+    next.setUTCMonth(next.getUTCMonth() + 2, 0);
+    next.setUTCDate(Math.min(billingDay, next.getUTCDate()));
+  } else {
+    if (!Object.prototype.hasOwnProperty.call(days, frequency))
+      throw new Error('Unsupported frequency');
+    next.setUTCDate(next.getUTCDate() + days[frequency]);
+  }
+  return next;
+}
 
 @Injectable()
 export class RecurringExpenseService {
-  // Helper function to calculate the next recurrence date based on frequency
-  calculateNextDate = (currentDate: Date, frequency: string) => {
-    const nextDate = new Date(currentDate);
-    nextDate.setUTCHours(10, 0, 0, 0);
+  private readonly logger = new Logger(RecurringExpenseService.name);
+  constructor(private readonly db: EntityManager) {}
 
-    switch (frequency) {
-      case 'daily':
-        nextDate.setUTCDate(nextDate.getUTCDate() + 1); // Add 1 day for daily recurrence
-        break;
-      case 'weekly':
-        nextDate.setUTCDate(nextDate.getUTCDate() + 7); // Add 7 days for weekly recurrence
-        break;
-      case 'bi-weekly':
-        nextDate.setUTCDate(nextDate.getUTCDate() + 14); // Add 14 days for bi-weekly recurrence
-        break;
-      case 'tri-weekly':
-        nextDate.setUTCDate(nextDate.getUTCDate() + 21); // Add 21 days for tri-weekly recurrence
-        break;
-      case 'monthly':
-        nextDate.setUTCMonth(nextDate.getUTCMonth() + 1); // Add 1 month for monthly recurrence
-        break;
-      default:
-        throw new Error('Invalid frequency');
-    }
-
-    return nextDate;
-  };
-
-  constructor(
-    @InjectRepository(RecurringExpense)
-    private readonly recurringExpenseRepository: Repository<RecurringExpense>,
-    private readonly expenseService: ExpenseService,
-    private readonly userService: UserService,
-    private readonly categoryService: CategoryService,
-    private readonly entityManager: EntityManager,
-  ) {}
-
-  async addRecurringExpense(
-    recurringExpenseDto: RecurringExpenseDto,
-    user: User,
-  ) {
-    try {
-      const { title, description, amount, date, category, frequency } =
-        recurringExpenseDto;
-
-      const currentUser = await this.userService.findByEmail(user.email);
-      const expenseCategory = await this.categoryService.findByName(category);
-
-      const expenseDto = {
-        title,
-        description,
-        amount,
-        date: date,
-        category,
-      };
-      const addExpenseResponse = this.expenseService.addExpense(
-        expenseDto,
-        currentUser,
+  async create(owner: number, input: Schedule) {
+    return this.db.transaction(async (tx) => {
+      const { date, category, ...fields } = input;
+      const start = calendarDate(date);
+      const schedule = await tx.save(
+        RecurringExpense,
+        tx.create(RecurringExpense, {
+          ...fields,
+          category: await categoryFor(tx.getRepository(Category), category),
+          user: { id: owner },
+          nextDate: start,
+          billingDay: start.getUTCDate(),
+        }),
       );
-
-      const updatedNextDate = this.calculateNextDate(date, frequency);
-      console.log('Updated next date: ', updatedNextDate);
-
-      const recurringExpense = this.recurringExpenseRepository.create({
-        title,
-        description,
-        amount,
-        nextDate: updatedNextDate,
-        frequency,
-        category: expenseCategory,
-        user: currentUser,
-      });
-      const response = await this.entityManager.save(recurringExpense);
-
-      return { expenseId: response.id };
-    } catch (error) {
-      throw new Error(`Error adding recurring expense: ${error.message}`);
-    }
+      await this.postDue(tx, schedule, new Date());
+      return { id: schedule.id };
+    });
   }
 
-  async getAllRecurringExpenses() {
-    try {
-      const recurringExpenseRecords =
-        await this.recurringExpenseRepository.find({
-          relations: ['user', 'category'],
-        });
-
-      return recurringExpenseRecords;
-    } catch (error) {
-      throw new Error(`Error getting recurring expense: ${error.message}`);
-    }
+  list(owner: number) {
+    return this.db.find(RecurringExpense, {
+      where: { user: { id: owner } },
+      relations: { category: true },
+    });
   }
 
-  async updateNextDate(recurringExpense: RecurringExpense) {
-    const updatedNextDate = this.calculateNextDate(
-      recurringExpense.nextDate,
-      recurringExpense.frequency,
+  async setActive(owner: number, id: number, active: boolean) {
+    const result = await this.db.update(
+      RecurringExpense,
+      { id, user: { id: owner } },
+      { active },
     );
-
-    recurringExpense.nextDate = updatedNextDate;
-
-    const updatedRecord =
-      await this.recurringExpenseRepository.save(recurringExpense);
+    if (!result.affected) throw new NotFoundException('Schedule not found');
+    return { id, active };
   }
 
-  async updateRecurringExpenseById(
-    updateRecurringExpenseDto: UpdateRecurringExpenseDto,
-  ) {
-    const { id, title, description, amount, date, category, frequency } =
-      updateRecurringExpenseDto;
+  async remove(owner: number, id: number) {
+    const result = await this.db.delete(RecurringExpense, {
+      id,
+      user: { id: owner },
+    });
+    if (!result.affected) throw new NotFoundException('Schedule not found');
+    return { id };
+  }
 
-    const expenseCategory = await this.categoryService.findByName(category);
-    const updatedNextDate = this.calculateNextDate(date, frequency);
-
-    const recurringExpenseResponse =
-      await this.recurringExpenseRepository.update(id, {
-        title,
-        description,
-        amount,
-        nextDate: updatedNextDate,
-        frequency,
-        category: expenseCategory,
+  private async postDue(tx: EntityManager, s: RecurringExpense, now: Date) {
+    const through = now.toISOString().slice(0, 10);
+    const rows = [];
+    // Bound each lock duration. Later runs pick up the remaining backlog.
+    while (
+      s.nextDate.toISOString().slice(0, 10) <= through &&
+      rows.length < 100
+    ) {
+      rows.push({
+        title: s.title,
+        description: s.description,
+        amount: s.amount,
+        category: s.category,
+        user: { id: s.user.id },
+        date: s.nextDate,
+        scheduleId: s.id,
+        scheduledDate: s.nextDate.toISOString().slice(0, 10),
       });
+      s.nextDate = nextOccurrence(s.nextDate, s.frequency, s.billingDay);
+    }
+    if (rows.length) {
+      await tx
+        .createQueryBuilder()
+        .insert()
+        .into(Expense)
+        .values(rows)
+        .orIgnore()
+        .execute();
+      await tx.update(RecurringExpense, s.id, { nextDate: s.nextDate });
+    }
+  }
 
-    return recurringExpenseResponse.affected;
+  async processDue(now = new Date()) {
+    const tomorrow = new Date(now);
+    tomorrow.setUTCHours(24, 0, 0, 0);
+    const due = await this.db.find(RecurringExpense, {
+      where: { active: true, nextDate: LessThan(tomorrow) },
+      select: { id: true },
+      order: { nextDate: 'ASC' },
+      take: 500,
+    });
+    for (const { id } of due) {
+      try {
+        await this.db.transaction(async (tx) => {
+          const schedule = await tx
+            .createQueryBuilder(RecurringExpense, 's')
+            .innerJoinAndSelect('s.category', 'c')
+            .innerJoin('s.user', 'u')
+            .addSelect('u.id')
+            .where(
+              's.id = :id AND s.active = true AND s.nextDate < :tomorrow',
+              { id, tomorrow },
+            )
+            .setLock('pessimistic_write', undefined, ['s'])
+            .setOnLocked('skip_locked')
+            .getOne();
+          if (schedule) await this.postDue(tx, schedule, now);
+        });
+      } catch {
+        this.logger.error(
+          'Recurring expense processing failed for schedule ' + id,
+        );
+      }
+    }
   }
 }

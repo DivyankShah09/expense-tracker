@@ -1,20 +1,10 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { CategoryController } from './category.controller';
-import { CategoryService } from './category.service';
-
-describe('CategoryController', () => {
-  let controller: CategoryController;
-
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [CategoryController],
-      providers: [CategoryService],
-    }).compile();
-
-    controller = module.get<CategoryController>(CategoryController);
-  });
-
-  it('should be defined', () => {
-    expect(controller).toBeDefined();
-  });
+import { NotFoundException } from '@nestjs/common';
+it('returns a 404 for unknown categories', async () => {
+  const controller = new CategoryController({
+    findByName: async () => null,
+  } as any);
+  await expect(controller.findByName('unknown')).rejects.toThrow(
+    NotFoundException,
+  );
 });

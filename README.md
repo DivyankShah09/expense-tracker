@@ -4,6 +4,14 @@
 
 Expense Tracker is a web-based application designed to help users manage and monitor their personal finances. By providing a platform to record and categorize expenses, it enables users to gain insights into their spending habits and make informed financial decisions. The application offers a user-friendly interface for adding, viewing, and analyzing expenses over time.
 
+## Interface
+
+[Landing page](docs/previews/home.png) · [Light dashboard](docs/previews/overview.png) · [Dark dashboard](docs/previews/overview-dark.png) · [Mobile overview](docs/previews/mobile.png) · [Mobile history](docs/previews/history.png)
+
+The previews use sample transactions. The sun/moon control follows the device theme until a preference is saved in this browser. Desktop navigation collapses, and narrow screens use a bottom navigation bar.
+
+Shared forms, transaction rows, dialogs, and theme controls live in `frontend/src/components`. Global colors and typography are defined in `frontend/src/index.css`. Screen layouts and responsive rules are in `frontend/src/App.css`. The dashboard chart code loads on demand.
+
 ## Features
 
 1. **User Authentication (Login & Signup):** Secure user registration and login system to ensure personalized data management.
@@ -16,7 +24,7 @@ Expense Tracker is a web-based application designed to help users manage and mon
 
 - [React](https://react.dev/) - JavaScript library for building user interfaces.
 - [TypeScript](https://www.typescriptlang.org/) - Superset of JavaScript that adds static typing.
-- [Tailwind CSS](https://tailwindcss.com/) - Utility-first CSS framework for styling.
+- CSS custom properties, Lucide icons, locally bundled DM Sans and Instrument Serif, and Recharts visualizations.
 - [Node.js](https://nodejs.org/) - JavaScript runtime environment.
 - [NestJS](https://nestjs.com/) - Node. js framework for building server-side applications.
 - [Docker](https://docs.docker.com/) - Platform designed to help developers build, share, and run container applications
@@ -30,7 +38,7 @@ Expense Tracker is a web-based application designed to help users manage and mon
   - [Node.js](https://nodejs.org/) - Ensure Node.js is installed to manage dependencies and run the development server.
 
 - **Backend:**
-  - [Node.js](https://nodejs.org/) - Required for running the Express server.
+  - [Node.js](https://nodejs.org/) - Required for running the NestJS server.
   - [PostgreSQL](https://www.postgresql.org/) - Access to a PostgreSQL instance, either locally or through a cloud provider.
 
 ### Installation
@@ -57,24 +65,128 @@ Expense Tracker is a web-based application designed to help users manage and mon
 
    The application will be accessible at `http://localhost:3000`.
 
-#### Backend
+#### Backend with Supabase PostgreSQL
 
-1. Navigate to the `backend` directory:
+1. Use Node 22. From `backend/`, run `npm ci`.
+2. In a fresh Supabase project, run [supabase.sql](backend/sql/supabase.sql)
+   in SQL Editor as the database owner. It creates the private `expense_tracker`
+   schema, six tables, indexes and ten categories. It includes password recovery.
+   You can rerun it without dropping records. It does not migrate existing data or
+   alter pre-existing tables to match new definitions.
+3. Open **Connect** and copy the **Session pooler** URI (port 5432). Use the
+   exact host and username shown by Supabase. Replace the password placeholder
+   with your URL-encoded database password. The direct connection also works
+   with IPv6 connectivity. See [Supabase connection options](https://supabase.com/docs/guides/database/connecting-to-postgres).
+4. Set these backend-only variables in `backend/.env`. Keep your existing JWT
+   secret and SMTP settings. The URI below is an example.
 
-   ```bash
-   cd backend
-   ```
+```dotenv
+DATABASE_URL=postgresql://postgres.PROJECT_REF:ENCODED_PASSWORD@POOLER_HOST:5432/postgres
+DATABASE_POOL_SIZE=5
+DATABASE_CA_FILE=
+PORT=8000
+```
 
-2. Install the project dependencies:
+5. Run `npm run start:dev`. In the SQL Editor, verify that
+   `SELECT count(*) FROM expense_tracker.category;` returns 10.
+   Select the `expense_tracker` schema in Table Editor to see the app tables.
 
-   ```bash
-   npm install
-   ```
+The backend verifies TLS certificates. If the endpoint uses a private CA,
+set `DATABASE_CA_FILE` to the project CA certificate path readable by the
+backend. The pool limit applies per backend process. Schema synchronization
+is disabled. For Kubernetes, populate the `et-backend-env` Secret with the
+backend environment variables. Skip the legacy MySQL manifests in
+`k8s-config/database`.
 
-3. Ensure PstgreSQL is running and accessible. Update the database connection string in the backend configuration if necessary.
+The application keeps its NestJS JWT login. No Supabase API key or frontend
+database credentials are needed. Keep this schema out of exposed API schemas.
+RLS is enabled without browser policies. The database owner can access all
+rows. NestJS scopes account queries and writes to the authenticated user.
 
-4. Start the Express server:
+## Upgrading an existing Supabase installation
 
-   ```bash
-   npm start
-   ```
+Stop old backend workers first. Take a database backup and run
+[sessions-and-recurrence.sql](backend/migrations/sessions-and-recurrence.sql)
+in Supabase SQL Editor before starting the updated API. Use the migration
+for an existing `expense_tracker` schema. Fresh installs already include it.
+The script keeps existing records and initializes each existing schedule's
+billing day from its next due date. Check legacy month-end and overdue
+schedules before starting workers. Prior billing anchors cannot be inferred
+when earlier code already shifted a date. Historical expenses have no schedule
+identifier, so check for already-paid overdue bills before enabling catch-up.
+
+Deploy both apps together. Existing tokens are retired and users sign in again.
+Keep `FRONTEND_URL` equal to the exact browser origin, without a trailing slash.
+Use HTTPS and same-site frontend and API domains in production. Use localhost
+for both during development. Set `JWT_SECRET` to a private random value.
+
+### Sessions and API
+
+- Login, refresh and logout are POST requests under `/auth`. They require
+  `X-Expense-Client: web` and browser credentials. Login and refresh return
+  a 15-minute access token held in memory. A rotating HttpOnly SameSite=Strict
+  refresh cookie has an absolute seven-day lifetime. Logout revokes that
+  session. Password reset revokes all sessions through the user version.
+- Private requests send a Bearer token. `GET /users/me` returns only profile
+  fields. The old user directory and direct creation routes are removed.
+- Use GET and POST on `/expenses` and `/incomes`, and GET, PATCH or DELETE on
+  the corresponding `/:id`. Use optional `year`, `startDate`, `endDate` query
+  parameters for lists and `GET /expenses/summary`. Dates use YYYY-MM-DD.
+  Never send a user ID. Other accounts' records return 404.
+- Use GET and POST on `/recurring-expenses`, PATCH with `{"active":false}`
+  or `{"active":true}` on `/recurring-expenses/:id`, and DELETE to cancel.
+  Canceling preserves posted expenses. Pausing defers charges. Resuming
+  catches up on missed dates. The worker checks every five minutes using UTC
+  dates, up to 500 schedules and 100 occurrences per schedule per run.
+  Monthly charges use the last available day in shorter months.
+- Errors include an HTTP status and a safe `message`. Rate limits apply per
+  API instance. Use shared limits when running multiple replicas and
+  configure trusted proxy handling for the deployment.
+
+### Verification
+
+Run `npm ci` in each application. In backend run `npm test -- --runInBand`,
+`npm run test:e2e` and `npm run build`. In frontend run
+`CI=true npm test -- --runInBand` and `npm run build`. The end-to-end tests
+start a temporary local PostgreSQL instance, use random credentials, ignore
+the application .env file and replace email delivery. They require a platform
+supported by embedded-postgres and permissions to bind loopback ports.
+
+## Password recovery setup
+
+Fresh Supabase installations already include the recovery columns. The old
+`backend/migrations/password-recovery.sql` targets the legacy default schema
+and is unnecessary here.
+
+Set these variables in the backend environment or untracked `backend/.env`.
+Use your mail provider's credentials and verified sender.
+
+```dotenv
+FRONTEND_URL=http://localhost:3000
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USER=replace-me
+SMTP_PASSWORD=replace-me
+SMTP_FROM=Expense Tracker <accounts@example.com>
+```
+
+Use an HTTPS frontend origin in production and route direct visits to
+`/reset-password` to the React app. Port 465 uses implicit TLS. Other ports
+require STARTTLS. Set the frontend's `REACT_APP_BACKEND_URL` to the API base URL.
+Keep SMTP credentials on the backend. Missing configuration returns HTTP 503.
+
+The request endpoint returns 202 for valid emails without confirming account
+existence. SMTP delivery runs asynchronously in the API process. Monitor backend
+logs for delivery failures. A process restart may interrupt pending email.
+Wait one minute before requesting a replacement. Only the latest issued link
+works and it expires after 15 minutes. Reopen the original email if you refresh
+the form, since the app removes the token from the address bar.
+
+Both endpoints allow five requests per minute per IP per backend process.
+Configure trusted proxy handling for your deployment and use a shared rate
+limiter if running multiple replicas. Avoid logging request bodies or email links.
+
+Run `npm test -- --runInBand password-recovery` in backend and
+`CI=true npm test -- --runInBand forgotPassword` in frontend. For a delivery
+check, use a test mailbox, request a link, set a new password, then verify
+login and the change notification. Reopening a used link must fail on submission.

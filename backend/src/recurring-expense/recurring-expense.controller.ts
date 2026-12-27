@@ -1,32 +1,51 @@
-import { Controller, Post, Body, Request, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  Get,
+  Delete,
+  Param,
+  Patch,
+  UseGuards,
+} from '@nestjs/common';
+import { z } from 'zod';
+import { JwtAuthGuard } from '../jwt/jwt-auth.guard';
+import {
+  CurrentUser,
+  validate,
+  success,
+  id,
+  recurring,
+  Schedule,
+} from '../common/input';
 import { RecurringExpenseService } from './recurring-expense.service';
-import { RecurringExpenseDto } from './dto/recurring-expense.dto';
-import { JwtAuthGuard } from 'src/jwt/jwt-auth.guard';
-import { ApiResponse } from 'src/common/utils/api-response.util';
 
-@Controller('recurring-expense')
+@Controller('recurring-expenses')
+@UseGuards(JwtAuthGuard)
 export class RecurringExpenseController {
-  constructor(
-    private readonly recurringExpenseService: RecurringExpenseService,
-  ) {}
-
-  @UseGuards(JwtAuthGuard)
-  @Post('/add-recurring-expense')
-  async addRecurringExpensae(
-    @Body() recurringExpenseDto: RecurringExpenseDto,
-    @Request() req,
+  constructor(private readonly service: RecurringExpenseService) {}
+  @Post()
+  async create(
+    @CurrentUser() owner: number,
+    @Body(validate(recurring)) input: Schedule,
   ) {
-    const user = req.user;
-
-    const response = await this.recurringExpenseService.addRecurringExpense(
-      recurringExpenseDto,
-      user,
-    );
-
-    return ApiResponse({
-      statusCode: 201,
-      statusMessage: 'Recurring Expense Added Successfully',
-      data: { expenseId: response },
-    });
+    return success(await this.service.create(owner, input), 201);
+  }
+  @Get()
+  async list(@CurrentUser() owner: number) {
+    return success(await this.service.list(owner));
+  }
+  @Patch(':id')
+  async setActive(
+    @CurrentUser() owner: number,
+    @Param('id', id) key: number,
+    @Body(validate(z.object({ active: z.boolean() }).strict()))
+    body: { active: boolean },
+  ) {
+    return success(await this.service.setActive(owner, key, body.active));
+  }
+  @Delete(':id')
+  async remove(@CurrentUser() owner: number, @Param('id', id) key: number) {
+    return success(await this.service.remove(owner, key));
   }
 }

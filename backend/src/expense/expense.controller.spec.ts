@@ -1,20 +1,7 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { ExpenseController } from './expense.controller';
-import { ExpenseService } from './expense.service';
-
-describe('ExpenseController', () => {
-  let controller: ExpenseController;
-
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [ExpenseController],
-      providers: [ExpenseService],
-    }).compile();
-
-    controller = module.get<ExpenseController>(ExpenseController);
-  });
-
-  it('should be defined', () => {
-    expect(controller).toBeDefined();
-  });
+it('passes the authenticated owner and filters to expense queries', async () => {
+  const list = jest.fn().mockResolvedValue([]);
+  const controller = new ExpenseController({ list } as any);
+  expect((await controller.list(42, { year: '2025' })).data).toEqual([]);
+  expect(list).toHaveBeenCalledWith(42, { year: '2025' });
 });

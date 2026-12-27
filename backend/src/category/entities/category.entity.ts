@@ -1,29 +1,23 @@
 import { Expense } from 'src/expense/entities/expense.entity';
 import { RecurringExpense } from 'src/recurring-expense/entities/recurring-expense.entity';
-import {
-  Column,
-  Entity,
-  ManyToMany,
-  OneToMany,
-  PrimaryGeneratedColumn,
-} from 'typeorm';
+import { Column, Entity, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
 
 @Entity()
 export class Category {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column()
+  @Column({ unique: true })
   name: string;
 
   @Column()
   description: string;
 
   // One category can have many expenses
-  @ManyToMany(() => Expense, (expense) => expense.category, { cascade: true })
+  @OneToMany(() => Expense, (expense) => expense.category, { cascade: true })
   expenses: Expense[];
 
-  @ManyToMany(
+  @OneToMany(
     () => RecurringExpense,
     (recurringExpense) => recurringExpense.category,
     { cascade: true },

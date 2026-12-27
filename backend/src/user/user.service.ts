@@ -1,3 +1,4 @@
+import { hashNewPassword } from '../auth/password-policy';
 import { Injectable } from '@nestjs/common';
 import { CreateUserDto } from './dto/create-user.dto';
 import { EntityManager, Repository } from 'typeorm';
@@ -13,23 +14,32 @@ export class UserService {
   ) {}
 
   async create(createUserDto: CreateUserDto) {
-    const user = new User(createUserDto);
+    const { name, email, age, gender, password } = createUserDto;
+    const user = new User({
+      name,
+      email,
+      age,
+      gender,
+      password: await hashNewPassword(password),
+    });
     await this.entityManager.save(user);
-  }
-
-  async findAll() {
-    return this.userRepository.find();
   }
 
   async findOne(id: number) {
     return this.userRepository.findOneBy({ id });
   }
 
-  async findByEmail(email: string): Promise<User | null> {
-    return this.userRepository.findOneBy({ email });
-  }
-
-  async updatePassword(userId: number, newPassword: string) {
-    return this.userRepository.update(userId, { password: newPassword });
+  async findForLogin(email: string) {
+    if (typeof email !== 'string' || !email) return null;
+    return this.userRepository.findOne({
+      where: { email },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        password: true,
+        sessionVersion: true,
+      },
+    });
   }
 }

@@ -1,100 +1,51 @@
-import { useState } from "react";
-import { TextInput } from "../../../components/input/TextInput";
-import { HeaderText } from "../../../components/text/HeaderText";
-import { useNavigate } from "react-router-dom";
-import { PrimaryButton } from "../../../components/button/PrimaryButton";
-import { toast } from "react-toastify";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
+import { Field } from "../../../components/ui";
+import { AuthLayout } from "../../../components/AuthLayout";
 import { useLogin } from "./hook/loginHook";
-
-const Login = () => {
-  const [email, setEmail] = useState<string>("");
-  const [password, setPassword] = useState<string>("");
-  const { mutateAsync } = useLogin();
-
-  const navigate = useNavigate();
-
-  const validateForm = () => {
-    if (!email) {
-      toast.error("Email is required");
-      return false;
-    }
-
-    if (!password) {
-      toast.error("Password is required");
-      return false;
-    }
-    return true;
-  };
-
-  const callLogin = async () => {
-    if (validateForm()) {
-      const response = await mutateAsync({
-        email: email,
-        password: password,
-      });
-
-      if (response.statusCode === 201) {
-        localStorage.setItem("token", response.data.access_token);
-        localStorage.setItem("userId", response.data.id);
-        localStorage.setItem("email", response.data.email);
-        localStorage.setItem("name", response.data.name);
-
-        navigate("/dashboard");
-      } else {
-        toast.error(response.statusMessage);
-        return false;
-      }
-    }
-  };
-
+export default function Login() {
+  const login = useLogin(),
+    navigate = useNavigate();
   return (
-    <div className="text-center min-h-[80vh] py-16">
-      <HeaderText label="Login" />
-      <div className="w-1/3 text-center p-2 mx-auto my-2">
-        <TextInput
+    <AuthLayout title="Welcome back" hint="Log in to view your finances.">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          login.mutate(
+            { email: data.get("email"), password: data.get("password") },
+            { onSuccess: () => navigate("/dashboard", { replace: true }) },
+          );
+        }}
+      >
+        <Field
+          name="email"
           label="Email"
-          labelPosition="top"
-          placeholderText="Email"
-          value={email}
-          onChange={(value) => setEmail(value)}
           type="email"
+          autoComplete="email"
+          placeholder="you@example.com"
+          required
         />
-        <TextInput
+        <Field
+          name="password"
           label="Password"
-          labelPosition="top"
-          placeholderText="Password"
-          value={password}
-          onChange={(value) => setPassword(value)}
           type="password"
+          autoComplete="current-password"
+          placeholder="Enter your password"
+          required
         />
-        <p
-          className="text-right underline cursor-pointer hover:text-primary"
-          onClick={() => {
-            navigate("/forgot-password");
-          }}
-        >
-          Forgot Password?
-        </p>
-        <PrimaryButton
-          buttonText="Login"
-          onClick={async () => {
-            await callLogin();
-          }}
-        />
-        <p className="text-center">
-          Do not have an account?{" "}
-          <span
-            className="underline cursor-pointer hover:text-primary"
-            onClick={() => {
-              navigate("/signup");
-            }}
-          >
-            Register Here
-          </span>
-        </p>
-      </div>
-    </div>
+        <Link className="forgot" to="/forgot-password">
+          Forgot password?
+        </Link>
+        {login.isError && <p role="alert">{login.error.message}</p>}
+        <button className="btn" disabled={login.isPending}>
+          {login.isPending ? "Logging in…" : "Login"}
+          <ArrowRight />
+        </button>
+      </form>
+      <p className="alternate">
+        New here? <Link to="/signup">Create an account</Link>
+      </p>
+    </AuthLayout>
   );
-};
-
-export default Login;
+}

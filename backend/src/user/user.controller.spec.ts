@@ -1,20 +1,19 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { UsersController } from './user.controller';
-import { UserService } from './user.service';
-
-describe('UsersController', () => {
-  let controller: UsersController;
-
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [UsersController],
-      providers: [UserService],
-    }).compile();
-
-    controller = module.get<UsersController>(UsersController);
-  });
-
-  it('should be defined', () => {
-    expect(controller).toBeDefined();
-  });
+it('only returns safe profile fields', async () => {
+  const profile = {
+    id: 2,
+    name: 'Joe',
+    email: 'joe@example.com',
+    gender: 'other',
+    age: 25,
+  };
+  const controller = new UsersController({
+    findOne: async () => ({
+      ...profile,
+      sessionVersion: 4,
+      password: 'hidden',
+      resetHash: 'hidden',
+    }),
+  } as any);
+  expect((await controller.me(2)).data).toEqual(profile);
 });

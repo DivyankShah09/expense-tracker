@@ -11,11 +11,26 @@ export class User {
   @Column()
   name: string;
 
-  @Column()
+  @Column({ unique: true })
   email: string;
 
-  @Column()
+  @Column({ select: false })
   password: string;
+
+  @Column({ default: 0 })
+  sessionVersion: number;
+
+  @Column({
+    type: 'varchar',
+    length: 64,
+    nullable: true,
+    select: false,
+    unique: true,
+  })
+  resetHash: string;
+
+  @Column({ type: 'timestamptz', nullable: true, select: false })
+  resetExpiresAt: Date;
 
   @Column()
   age: number;

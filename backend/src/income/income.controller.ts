@@ -1,98 +1,63 @@
 import {
   Controller,
-  Post,
   Body,
-  UseGuards,
-  Request,
   Get,
-  Param,
-  Put,
+  Query,
+  Patch,
   Delete,
+  Post,
+  Param,
+  UseGuards,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../jwt/jwt-auth.guard';
 import { IncomeService } from './income.service';
-import { IncomeDto } from './dto/income.dto';
-import { JwtAuthGuard } from 'src/jwt/jwt-auth.guard';
-import { ApiResponse } from 'src/common/utils/api-response.util';
-import { UpdateIncomeDto } from './dto/update-income.dto';
-
-@Controller('income')
+import {
+  CurrentUser,
+  validate,
+  success,
+  id,
+  filters,
+  Filters,
+  income,
+  Entry,
+  nonEmpty,
+} from '../common/input';
+@Controller('incomes')
+@UseGuards(JwtAuthGuard)
 export class IncomeController {
-  constructor(private readonly incomeService: IncomeService) {}
-
-  @UseGuards(JwtAuthGuard)
-  @Post('/add-income')
-  async addIncome(@Body() createIncomeDto: IncomeDto, @Request() req) {
-    const user = req.user;
-    const response = await this.incomeService.addIncome(createIncomeDto, user);
-
-    return ApiResponse({
-      statusCode: 201,
-      statusMessage: 'Income Added Successfully',
-      data: { incomeId: response },
-    });
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Get('/user/:userId/:year')
-  async getIncomeByUserIdAndYear(
-    @Param('userId') userId: number,
-    @Param('year') year: number,
+  constructor(private readonly service: IncomeService) {}
+  @Get()
+  async list(
+    @CurrentUser() owner: number,
+    @Query(validate(filters)) f: Filters,
   ) {
-    const incomeData = await this.incomeService.getIncomeByUserIdAndYear(
-      userId,
-      year,
-    );
-    return ApiResponse({
-      statusCode: 200,
-      statusMessage: 'Income Records Retrieved Successfully',
-      data: incomeData,
-    });
+    return success(await this.service.list(owner, f));
   }
 
-  @UseGuards(JwtAuthGuard)
-  @Get('/user/:userId')
-  async getIncomeByUserId(@Param('userId') userId: number) {
-    const incomeData = await this.incomeService.getIncomeByUserId(userId);
-
-    return ApiResponse({
-      statusCode: 200,
-      statusMessage: 'Income Records Retrieved Successfully',
-      data: incomeData,
-    });
+  @Get(':id')
+  async one(@CurrentUser() owner: number, @Param('id', id) key: number) {
+    return success(await this.service.one(owner, key));
   }
-
-  @UseGuards(JwtAuthGuard)
-  @Put('/update-income')
-  async updateIncomeById(@Body() updateIncomeDto: UpdateIncomeDto) {
-    const response = await this.incomeService.updateIncomeById(updateIncomeDto);
-    return ApiResponse({
-      statusCode: 201,
-      statusMessage: 'Expense Updates Successfully',
-      data: { noOfExpenseUpdated: response },
-    });
+  @Post()
+  async create(
+    @CurrentUser() owner: number,
+    @Body(validate(income)) input: Entry,
+  ) {
+    return success(await this.service.create(owner, input), 201);
   }
-
-  @UseGuards(JwtAuthGuard)
-  @Get('/:id')
-  async getIncomeById(@Param('id') id: number) {
-    const income = await this.incomeService.getIncomeById(id);
-
-    return ApiResponse({
-      statusCode: 200,
-      statusMessage: 'Income Retrieved Successfully',
-      data: income,
-    });
+  @Patch(':id')
+  async update(
+    @CurrentUser() owner: number,
+    @Param('id', id) key: number,
+    @Body(
+      validate(income.partial().refine(nonEmpty, 'Provide at least one field')),
+    )
+    input: Partial<Entry>,
+  ) {
+    return success(await this.service.update(owner, key, input));
   }
-
-  @UseGuards(JwtAuthGuard)
   @Delete(':id')
-  async deleteExpenseById(@Param('id') id: number) {
-    const record = await this.incomeService.deleteIncomeById(id);
-
-    return ApiResponse({
-      statusCode: 200,
-      statusMessage: 'Income deleted successfully',
-      data: { noOfExpensesDeleted: record },
-    });
+  async remove(@CurrentUser() owner: number, @Param('id', id) key: number) {
+    return success(await this.service.remove(owner, key));
   }
 }

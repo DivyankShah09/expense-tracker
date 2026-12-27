@@ -1,96 +1,67 @@
+import Schedules from "./pages/expense/schedules";
 import {
   BrowserRouter as Router,
   Route,
   Routes,
   useLocation,
+  Navigate,
 } from "react-router-dom";
 import "./App.css";
 import Login from "./pages/authentication/login/login";
-import { Header } from "./views/Header";
-import Footer from "./views/Footer";
+import { lazy, Suspense, useEffect } from "react";
+
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import SignUp from "./pages/authentication/signup/signUp";
 import AddIncome from "./pages/income/addIncome";
 import AddExpense from "./pages/expense/addExpense";
-import Dashboard from "./pages/dashboard/dashboard";
-import SideBar from "./components/sidebar/SideBar";
+
+import { PrivateRoutes } from "./components/PrivateRoutes";
 import ListAllExpenses from "./pages/expense/listAllExpenses";
 import ListAllIncomes from "./pages/income/listAllIncomes";
-import ForgotPassword from "./pages/authentication/forgotpassword/forgotPassword";
+import ForgotPassword, {
+  ResetPassword,
+} from "./pages/authentication/forgotpassword/forgotPassword";
 import Home from "./pages/home/Home";
 
+const Dashboard = lazy(() => import("./pages/dashboard/dashboard"));
+function ScrollReset() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
 function App() {
   return (
-    <>
-      <ToastContainer />
-      <div className="overflow-x-hidden  overflow-y-hidden">
-        <Router>
-          <ConditionalHeader />
-          <div className="w-screen bg-white flex flex-col">
-            <div className="relative flex flex-row">
-              <ConditionalSideBar />
-              <div className="w-full">
-                <Routes>
-                  <Route path="/" element={<Home />} />
-                  <Route path="/login" element={<Login />} />
-                  <Route path="/signup" element={<SignUp />} />
-                  <Route path="/forgot-password" element={<ForgotPassword />} />
-                  <Route path="/add-income" element={<AddIncome />} />
-                  <Route path="/edit-income/:id" element={<AddIncome />} />
-                  <Route path="/add-expense" element={<AddExpense />} />
-                  <Route path="/edit-expense/:id" element={<AddExpense />} />
-                  <Route path="/dashboard" element={<Dashboard />} />
-                  <Route
-                    path="/list-all-expenses"
-                    element={<ListAllExpenses />}
-                  />
-                  <Route
-                    path="/list-all-incomes"
-                    element={<ListAllIncomes />}
-                  />
-                </Routes>
-              </div>
-            </div>
-          </div>
-          <Footer />
-        </Router>
-      </div>
-    </>
+    <Router>
+      <ScrollReset />
+      <ToastContainer
+        position="bottom-right"
+        autoClose={3500}
+        hideProgressBar
+      />
+      <Suspense fallback={<p className="loading">Loading…</p>}>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/signup" element={<SignUp />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route element={<PrivateRoutes />}>
+            <Route path="/add-income" element={<AddIncome />} />
+            <Route path="/edit-income/:id" element={<AddIncome />} />
+            <Route path="/add-expense" element={<AddExpense />} />
+            <Route path="/edit-expense/:id" element={<AddExpense />} />
+            <Route path="/recurring-expenses" element={<Schedules />} />
+            <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/list-all-expenses" element={<ListAllExpenses />} />
+            <Route path="/list-all-incomes" element={<ListAllIncomes />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </Router>
   );
 }
-
-const ConditionalHeader = () => {
-  const location = useLocation();
-
-  const includedRoutes = ["/login", "/signup", "/forgot-password"];
-
-  if (!includedRoutes.includes(location.pathname)) {
-    return null;
-  }
-
-  return (
-    <Header
-      className="bg-white border-b-primary shadow-primary shadow-sm z-20 border-2"
-      logoColor="text-logo"
-    />
-  );
-};
-
-const ConditionalSideBar = () => {
-  const location = useLocation();
-
-  const excludedRoutes = ["/login", "/signup", "/forgot-password", "/"];
-
-  if (excludedRoutes.includes(location.pathname)) {
-    return null;
-  }
-
-  return (
-    <div className="w-fit">
-      <SideBar />
-    </div>
-  );
-};
-
 export default App;

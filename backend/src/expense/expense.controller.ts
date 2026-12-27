@@ -1,119 +1,72 @@
 import {
-  Body,
   Controller,
-  Delete,
+  Body,
   Get,
-  Param,
+  Query,
+  Patch,
+  Delete,
   Post,
-  Put,
-  Request,
+  Param,
   UseGuards,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../jwt/jwt-auth.guard';
 import { ExpenseService } from './expense.service';
-import { JwtAuthGuard } from 'src/jwt/jwt-auth.guard';
-import { ExpenseDto } from './dto/expense.dto';
-import { ApiResponse } from 'src/common/utils/api-response.util';
-import { UpdateExpenseDto } from './dto/update-expense.dto';
-
-@Controller('expense')
+import {
+  CurrentUser,
+  validate,
+  success,
+  id,
+  filters,
+  Filters,
+  expense,
+  Entry,
+  nonEmpty,
+} from '../common/input';
+@Controller('expenses')
+@UseGuards(JwtAuthGuard)
 export class ExpenseController {
-  constructor(private readonly expenseService: ExpenseService) {}
-
-  @UseGuards(JwtAuthGuard)
-  @Post('/add-expense')
-  async addExpense(@Body() expenseDto: ExpenseDto, @Request() req) {
-    const user = req.user;
-    const response = await this.expenseService.addExpense(expenseDto, user);
-    return ApiResponse({
-      statusCode: 201,
-      statusMessage: 'Expense Added Successfully',
-      data: { expenseId: response },
-    });
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Get('/expense-month-category/:userId/:year/:startDate/:endDate')
-  async getExpenseByMonthAndCategory(
-    @Param('userId') userId: number,
-    @Param('year') year: number,
-    @Param('startDate') startDate: Date,
-    @Param('endDate') endDate: Date,
+  constructor(private readonly service: ExpenseService) {}
+  @Get()
+  async list(
+    @CurrentUser() owner: number,
+    @Query(validate(filters)) f: Filters,
   ) {
-    const expenseData = await this.expenseService.getGroupedExpenseData(
-      userId,
-      year,
-      startDate,
-      endDate,
-    );
-
-    return ApiResponse({
-      statusCode: 200,
-      statusMessage: `Expense Data for Year ${year} Retrieved Successfully`,
-      data: expenseData,
-    });
+    return success(await this.service.list(owner, f));
   }
-
-  @UseGuards(JwtAuthGuard)
-  @Get('/user/:userId/:year')
-  async getExpenseByUserIdAndYear(
-    @Param('userId') userId: number,
-    @Param('year') year: number,
+  @Get('summary')
+  async summary(
+    @CurrentUser() owner: number,
+    @Query(validate(filters)) f: Filters,
   ) {
-    const expenseData = await this.expenseService.getExpenseByUserIdAndYear(
-      userId,
-      year,
-    );
-
-    return ApiResponse({
-      statusCode: 200,
-      statusMessage: `Expense Records for ${year} Retrieved Successfully`,
-      data: expenseData,
-    });
+    return success(await this.service.grouped(owner, f));
   }
 
-  @UseGuards(JwtAuthGuard)
-  @Get('/user/:userId')
-  async getExpenseByUserId(@Param('userId') userId: number) {
-    const expenseData = await this.expenseService.getExpenseByUserId(userId);
-    return ApiResponse({
-      statusCode: 200,
-      statusMessage: 'expense Records Retrieved Successfully',
-      data: expenseData,
-    });
+  @Get(':id')
+  async one(@CurrentUser() owner: number, @Param('id', id) key: number) {
+    return success(await this.service.one(owner, key));
   }
-
-  @UseGuards(JwtAuthGuard)
-  @Put('/update-expense')
-  async updateExpenseById(@Body() updateExpenseDto: UpdateExpenseDto) {
-    const response =
-      await this.expenseService.updateExpenseById(updateExpenseDto);
-    return ApiResponse({
-      statusCode: 201,
-      statusMessage: 'Income Updates Successfully',
-      data: { noOfIncomesUpdated: response },
-    });
+  @Post()
+  async create(
+    @CurrentUser() owner: number,
+    @Body(validate(expense)) input: Entry,
+  ) {
+    return success(await this.service.create(owner, input), 201);
   }
-
-  @UseGuards(JwtAuthGuard)
-  @Get('/:id')
-  async getExpenseById(@Param('id') id: number) {
-    const expense = await this.expenseService.getExpenseById(id);
-    return ApiResponse({
-      statusCode: 200,
-      statusMessage: 'Expense Retrieved Successfully',
-      data: expense,
-    });
+  @Patch(':id')
+  async update(
+    @CurrentUser() owner: number,
+    @Param('id', id) key: number,
+    @Body(
+      validate(
+        expense.partial().refine(nonEmpty, 'Provide at least one field'),
+      ),
+    )
+    input: Partial<Entry>,
+  ) {
+    return success(await this.service.update(owner, key, input));
   }
-
-  @UseGuards(JwtAuthGuard)
   @Delete(':id')
-  async deleteExpenseById(@Param('id') id: number) {
-    const record = await this.expenseService.deleteExpenseById(id);
-
-    return ApiResponse({
-      statusCode: 200,
-      statusMessage: 'Expense deleted successfully',
-      data: { noOfExpensesDeleted: record },
-    });
+  async remove(@CurrentUser() owner: number, @Param('id', id) key: number) {
+    return success(await this.service.remove(owner, key));
   }
 }

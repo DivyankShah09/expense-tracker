@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { ApiEndpoints } from "../../utils/api-endpoints";
-import { postRequest } from "../../utils/axios";
+import { postRequest } from "../../utils/api";
 import { ReactQueryNames } from "../../utils/react-query-names";
 import { ApiSuccessResponse } from "../../model/api-success-response";
 
@@ -22,7 +22,7 @@ interface AddIncomeResponse {
 const callAddIncomeApi = async (request: AddIncomeRequest) => {
   const response = await postRequest<ApiSuccessResponse<AddIncomeResponse>>(
     ApiEndpoints.ADD_INCOME,
-    request
+    request,
   );
   return response.data;
 };

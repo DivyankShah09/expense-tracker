@@ -1,22 +1,18 @@
 import { useMutation } from "@tanstack/react-query";
 import { ApiSuccessResponse } from "../../model/api-success-response";
 import { ApiEndpoints } from "../../utils/api-endpoints";
-import { deleteRequest } from "../../utils/axios";
+import { deleteRequest } from "../../utils/api";
 import { ReactQueryNames } from "../../utils/react-query-names";
 
 interface DeleteIncomeResponse {
-  noOfDeletedIncome: number;
+  id: number;
 }
 
 const callDeleteIncomeByIdApi = async (id: string | undefined) => {
-  try {
-    const response = await deleteRequest<
-      ApiSuccessResponse<DeleteIncomeResponse>
-    >(ApiEndpoints.GET_EXPENSE + "/" + id);
-    return response;
-  } catch (error) {
-    console.log(error);
-  }
+  const response = await deleteRequest<
+    ApiSuccessResponse<DeleteIncomeResponse>
+  >(ApiEndpoints.GET_INCOME + "/" + id);
+  return response;
 };
 
 export const useDeleteIncome = () => {

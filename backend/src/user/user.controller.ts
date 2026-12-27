@@ -1,36 +1,21 @@
 import {
   Controller,
   Get,
-  Post,
-  Body,
-  Patch,
-  Param,
-  Delete,
+  UseGuards,
+  UnauthorizedException,
 } from '@nestjs/common';
+import { CurrentUser, success } from '../common/input';
+import { JwtAuthGuard } from '../jwt/jwt-auth.guard';
 import { UserService } from './user.service';
-import { CreateUserDto } from './dto/create-user.dto';
-
 @Controller('users')
+@UseGuards(JwtAuthGuard)
 export class UsersController {
-  constructor(private readonly userService: UserService) {}
-
-  @Post()
-  async create(@Body() createUserDto: CreateUserDto) {
-    return this.userService.create(createUserDto);
-  }
-
-  @Get()
-  async findAll() {
-    return this.userService.findAll();
-  }
-
-  @Get(':id')
-  async findOne(@Param('id') id: string) {
-    return this.userService.findOne(+id);
-  }
-
-  @Get(':email')
-  async findByEmail(@Param('email') email: string) {
-    return this.userService.findByEmail(email);
+  constructor(private readonly users: UserService) {}
+  @Get('me')
+  async me(@CurrentUser() owner: number) {
+    const user = await this.users.findOne(owner);
+    if (!user) throw new UnauthorizedException();
+    const { id, name, email, age, gender } = user;
+    return success({ id, name, email, age, gender });
   }
 }

@@ -1,133 +1,93 @@
-import React, { useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
-import { ReactTyped } from "react-typed";
-import logo from "../../assets/logo.png";
-import dashboard from "../../assets/icons/dashboard.png";
-import income from "../../assets/icons/income.png";
-import expense from "../../assets/icons/expense.png";
-import signout from "../../assets/icons/signout.png";
-import collapse from "../../assets/icons/collapse.png";
-import expand from "../../assets/icons/expand.png";
-import dashboardActive from "../../assets/icons/dashboard-active.png";
-import incomeActive from "../../assets/icons/income-active.png";
-import expenseActive from "../../assets/icons/expense-active.png";
-
-const SideBar = () => {
-  const navigate = useNavigate();
-  const location = useLocation(); // Get the current route path
-
-  const [isCollapsed, setIsCollapsed] = useState(false); // State to manage collapse
-
-  // Helper function to check if the route is the current path
-  const isActive = (path: string) => location.pathname === path;
-
-  const handleSignOut = () => {
-    localStorage.removeItem("email");
-    localStorage.removeItem("name");
-    localStorage.removeItem("token");
-    localStorage.removeItem("userId");
-    navigate("/");
-  };
-
-  const toggleCollapse = () => {
-    setIsCollapsed((prev) => !prev);
-  };
-
-  return (
-    <div
-      className={`h-full p-2 border-r-primary shadow-right transition-all ${
-        isCollapsed ? "w-16" : "w-60"
-      }`}
-    >
-      <div className="relative flex items-center p-1">
-        <img
-          src={logo}
-          alt="Logo"
-          className={`aspect-square rounded-full border-primary border-[1px] ${
-            isCollapsed ? "w-8" : "w-6"
-          }`}
-        />
-        {!isCollapsed && (
-          <h1 className="ml-2 text-base text-logo font-semibold overflow-hidden">
-            <ReactTyped
-              strings={["Expense Tracker"]}
-              typeSpeed={100}
-              showCursor={false}
-            />
-          </h1>
-        )}
-      </div>
-
-      <ul>
-        {[
-          {
-            path: "/dashboard",
-            label: "Dashboard",
-            icon: dashboard,
-            activeIcon: dashboardActive,
-          },
-          {
-            path: "/add-income",
-            label: "Add Income",
-            icon: income,
-            activeIcon: incomeActive,
-          },
-          {
-            path: "/add-expense",
-            label: "Add Expense",
-            icon: expense,
-            activeIcon: expenseActive,
-          },
-        ].map(({ path, label, icon, activeIcon }) => (
-          <li
-            key={path}
-            className={`my-3 px-2 cursor-pointer rounded-2xl flex items-center gap-2 ${
-              isActive(path)
-                ? "bg-selected text-primary font-bold"
-                : "hover:bg-selected"
-            }`}
-            onClick={() => navigate(path)}
-          >
-            <img
-              src={isActive(path) ? activeIcon : icon}
-              alt={label}
-              className={`w-[17px] h-[17px] ${
-                isCollapsed ? "my-2 mx-auto" : "my-2"
-              }`}
-            />
-            {!isCollapsed && <span className="text-xl">{label}</span>}
-          </li>
-        ))}
-
-        <li
-          className="my-3 px-2 cursor-pointer rounded-2xl flex items-center gap-2 hover:bg-selected"
-          onClick={handleSignOut}
-        >
-          <img
-            src={signout}
-            alt="Sign Out"
-            className={`w-[17px] h-[17px] ${
-              isCollapsed ? "my-2 mx-auto" : "my-2"
-            }`}
-          />
-          {!isCollapsed && <span className="text-xl">Sign Out</span>}
-        </li>
-        <li
-          className="my-3 px-2 cursor-pointer rounded-2xl flex items-center gap-2 hover:bg-selected"
-          onClick={toggleCollapse}
-        >
-          <img
-            src={isCollapsed ? expand : collapse}
-            alt="Collapse/Expand"
-            className={`w-[17px] h-[17px] ${
-              isCollapsed ? "my-2 mx-auto" : "my-2"
-            }`}
-          />
-          {!isCollapsed && <span className="text-xl">Collapse</span>}
-        </li>
-      </ul>
-    </div>
+import { NavLink, useNavigate, useLocation } from "react-router-dom";
+import {
+  LayoutDashboard,
+  ArrowUpRight,
+  ArrowDownLeft,
+  Repeat2,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from "lucide-react";
+import { useState } from "react";
+import { toast } from "react-toastify";
+import { displayName, signOut } from "../../utils/api";
+import { Brand, ThemeToggle } from "../ui";
+const menu = [
+  { path: "/dashboard", label: "Overview", icon: LayoutDashboard },
+  { path: "/list-all-expenses", label: "Expenses", icon: ArrowUpRight },
+  { path: "/list-all-incomes", label: "Income", icon: ArrowDownLeft },
+  { path: "/recurring-expenses", label: "Recurring", icon: Repeat2 },
+];
+export default function SideBar() {
+  const [collapsed, toggle] = useState(
+    localStorage.getItem("et.nav") === "compact",
   );
-};
-
-export default SideBar;
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const logout = async () => {
+    try {
+      await signOut();
+      navigate("/", { replace: true });
+    } catch {
+      toast.error("Could not sign out. Please try again.");
+    }
+  };
+  const name = displayName();
+  return (
+    <aside className={"rail" + (collapsed ? " compact" : "")}>
+      <div className="rail-top">
+        <Brand />
+        <button
+          className="icon collapse"
+          aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+          onClick={() => {
+            localStorage.setItem("et.nav", collapsed ? "full" : "compact");
+            toggle(!collapsed);
+          }}
+        >
+          {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+        </button>
+      </div>
+      <nav aria-label="Account">
+        {menu.map(({ path, label, icon: Icon }) => (
+          <NavLink
+            key={path}
+            to={path}
+            className={({ isActive }) =>
+              isActive ||
+              (path === "/list-all-expenses" &&
+                /^\/(add|edit)-expense/.test(pathname)) ||
+              (path === "/list-all-incomes" &&
+                /^\/(add|edit)-income/.test(pathname))
+                ? "active"
+                : ""
+            }
+            title={label}
+            aria-label={label}
+          >
+            <Icon />
+            <span>{label}</span>
+          </NavLink>
+        ))}
+      </nav>
+      <div className="rail-foot">
+        <div className="preferences">
+          <span>Appearance</span>
+          <ThemeToggle />
+        </div>
+        <div className="identity">
+          <span className="avatar">{name.slice(0, 1).toUpperCase()}</span>
+          <strong>{name}</strong>
+          <button
+            className="icon"
+            aria-label="Sign out"
+            title="Sign out"
+            onClick={logout}
+          >
+            <LogOut />
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}

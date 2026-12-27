@@ -1,24 +1,386 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
+import { ConfigModule } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { INestApplication } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import { readFileSync } from 'node:fs';
 import * as request from 'supertest';
-import { AppModule } from './../src/app.module';
+import { AuthModule } from '../src/auth/auth.module';
+import { RecoveryMail } from '../src/auth/recovery-mail';
+import { IncomeModule } from '../src/income/income.module';
+import { ExpenseModule } from '../src/expense/expense.module';
+import { RecurringExpenseModule } from '../src/recurring-expense/recurring-expense.module';
+import { RecurringExpenseService } from '../src/recurring-expense/recurring-expense.service';
+import { HttpErrors } from '../src/common/http-errors';
+import { JwtService } from '@nestjs/jwt';
 
-describe('AppController (e2e)', () => {
-  let app: INestApplication;
+jest.setTimeout(30000);
+let app: INestApplication, db: DataSource, schedules: RecurringExpenseService;
+const api = () => request(app.getHttpServer());
+const mail = {
+  checkConfiguration: jest.fn(),
+  send: jest.fn().mockResolvedValue(undefined),
+};
+const account = (name: string) => ({
+  name,
+  email: name + '@example.com',
+  age: 32,
+  gender: 'other',
+  password: 'Example1!',
+});
+const income = {
+  title: 'Job',
+  description: 'Monthly',
+  amount: 22.35,
+  date: '2024-02-29',
+};
+const expense = { ...income, category: 'grocery' };
+const header = { 'X-Expense-Client': 'web' };
+const login = (name: string) =>
+  api().post('/auth/login').set(header).send(accountLogin(name));
+const accountLogin = (name: string) => ({
+  email: account(name).email,
+  password: account(name).password,
+});
+const token = (r: request.Response) => 'Bearer ' + r.body.data.access_token;
+const cookie = (r: request.Response) =>
+  r.headers['set-cookie'][0].split(';')[0];
+let a: string, b: string, first: request.Response, second: request.Response;
 
-  beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
-    await app.init();
+beforeAll(async () => {
+  if (!process.env.ET_TEST_PASSWORD) throw Error('Use npm run test:e2e');
+  const mod = await Test.createTestingModule({
+    imports: [
+      ConfigModule.forRoot({ ignoreEnvFile: true, isGlobal: true }),
+      TypeOrmModule.forRoot({
+        type: 'postgres',
+        host: '127.0.0.1',
+        port: Number(process.env.ET_TEST_PORT),
+        username: 'postgres',
+        password: process.env.ET_TEST_PASSWORD,
+        database: 'postgres',
+        schema: 'expense_tracker',
+        synchronize: false,
+        autoLoadEntities: true,
+        retryAttempts: 1,
+      }),
+      AuthModule,
+      ExpenseModule,
+      IncomeModule,
+      RecurringExpenseModule,
+    ],
+  })
+    .overrideProvider(RecoveryMail)
+    .useValue(mail)
+    .compile();
+  app = mod.createNestApplication();
+  app.useGlobalFilters(new HttpErrors());
+  await app.init();
+  db = app.get(DataSource);
+  schedules = app.get(RecurringExpenseService);
+  const schema = readFileSync('sql/supabase.sql', 'utf8');
+  const migration = readFileSync(
+    'migrations/sessions-and-recurrence.sql',
+    'utf8',
+  );
+  await db.query(
+    schema.split('CREATE TABLE IF NOT EXISTS expense_tracker.session')[0] +
+      'COMMIT;',
+  );
+  await db.query(`INSERT INTO expense_tracker."user" (name,email,password,age,gender) VALUES ('fixture','before@example.com','fixture',32,'other');
+ INSERT INTO expense_tracker.recurring_expense (title,description,amount,"nextDate",frequency,"userId","categoryId") VALUES ('Before','Before',10,'2026-01-31','monthly',1,1)`);
+  await db.query(migration);
+  await db.query(migration);
+  await db.query(schema);
+  expect(
+    (
+      await db.query(
+        'SELECT "billingDay",active FROM expense_tracker.recurring_expense',
+      )
+    )[0],
+  ).toEqual({ billingDay: 31, active: true });
+  await db.query('DELETE FROM expense_tracker.recurring_expense');
+  for (const name of ['alice', 'bob'])
+    await api().post('/auth/signup').send(account(name)).expect(201);
+  first = await login('alice').expect(200);
+  second = await login('bob').expect(200);
+  a = token(first);
+  b = token(second);
+});
+afterAll(async () => {
+  await app?.close();
+});
+it('protects profiles and rejects unknown or sensitive registration fields', async () => {
+  await api().get('/users/me').expect(401);
+  for (const path of ['/users', '/users/1', '/users/alice@example.com'])
+    await api().get(path).set('Authorization', a).expect(404);
+  await api().post('/users').send(account('third')).expect(404);
+  const me = await api().get('/users/me').set('Authorization', a).expect(200);
+  expect(me.body.data).toEqual({
+    id: first.body.data.id,
+    email: 'alice@example.com',
+    name: 'alice',
+    gender: 'other',
+    age: 32,
   });
-
-  it('/ (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
-  });
+  await api()
+    .post('/auth/signup')
+    .send({ ...account('bad'), sessionVersion: 8 })
+    .expect(400);
+  await api().post('/auth/signup').send(account('alice')).expect(409);
+});
+it.each(['incomes', 'expenses'])(
+  'isolates %s on every operation',
+  async (path) => {
+    const item = path === 'expenses' ? expense : income;
+    const url = '/' + path;
+    await api().get(url).expect(401);
+    const result = await api()
+      .post(url)
+      .set('Authorization', a)
+      .send(item)
+      .expect(201);
+    const record = url + '/' + result.body.data.id;
+    await api()
+      .post(url)
+      .set('Authorization', b)
+      .send({ ...item, userId: first.body.data.id })
+      .expect(400);
+    await api()
+      .get(url + '?userId=1')
+      .set('Authorization', b)
+      .expect(400);
+    expect(
+      (
+        await api()
+          .get(url + '?year=2024')
+          .set('Authorization', b)
+      ).body.data,
+    ).toEqual([]);
+    await api().get(record).set('Authorization', b).expect(404);
+    await api()
+      .patch(record)
+      .set('Authorization', b)
+      .send({ amount: 33 })
+      .expect(404);
+    await api().delete(record).set('Authorization', b).expect(404);
+    await api()
+      .patch(record)
+      .set('Authorization', a)
+      .send({ amount: 12.34 })
+      .expect(200);
+    expect(
+      (await api().get(record).set('Authorization', a)).body.data.amount,
+    ).toBe(12.34);
+    if (path === 'expenses') {
+      const report =
+        '/expenses/summary?year=2024&startDate=2024-02-29&endDate=2024-02-29';
+      expect(
+        (await api().get(report).set('Authorization', b)).body.data,
+      ).toEqual([]);
+      expect(
+        (await api().get(report).set('Authorization', a)).body.data[0].amount,
+      ).toBe(12.34);
+    }
+    await api().delete(record).set('Authorization', a).expect(200);
+    await api().get(record).set('Authorization', a).expect(404);
+  },
+);
+it('rejects invalid dates, amounts, categories, IDs and filters', async () => {
+  for (const change of [
+    { amount: -1 },
+    { amount: 0.123 },
+    { date: '2025-02-29' },
+    { category: 'unknown' },
+    { title: ' ' },
+    { amount: '40' },
+  ]) {
+    await api()
+      .post('/expenses')
+      .set('Authorization', a)
+      .send({ ...expense, ...change })
+      .expect(400);
+  }
+  await api().patch('/expenses/1').set('Authorization', a).send({}).expect(400);
+  await api().get('/expenses/0').set('Authorization', a).expect(400);
+  await api()
+    .get('/expenses?startDate=2026-04-01&endDate=2025-01-01')
+    .set('Authorization', a)
+    .expect(400);
+  await api()
+    .post('/recurring-expenses')
+    .set('Authorization', a)
+    .send({ ...expense, frequency: 'invalid' })
+    .expect(400);
+});
+it('locks overdue schedules, respects the billing day and preserves posted expenses', async () => {
+  const path = '/recurring-expenses';
+  const { body } = await api()
+    .post(path)
+    .set('Authorization', a)
+    .send({ ...expense, frequency: 'monthly', date: '2096-01-31' })
+    .expect(201);
+  const record = path + '/' + body.data.id;
+  expect((await api().get(path).set('Authorization', b)).body.data).toEqual([]);
+  await api()
+    .patch(record)
+    .set('Authorization', b)
+    .send({ active: false })
+    .expect(404);
+  await api().delete(record).set('Authorization', b).expect(404);
+  const now = new Date('2096-03-31T01:00:00Z');
+  await api()
+    .patch(record)
+    .set('Authorization', a)
+    .send({ active: false })
+    .expect(200);
+  await schedules.processDue(now);
+  const dates = async () =>
+    (
+      await db.query(
+        'SELECT "scheduledDate"::text AS d FROM expense_tracker.expense WHERE "scheduledDate" IS NOT NULL ORDER BY date',
+      )
+    ).map((row) => row.d);
+  expect(await dates()).toEqual([]);
+  await api()
+    .patch(record)
+    .set('Authorization', a)
+    .send({ active: true })
+    .expect(200);
+  await Promise.all([schedules.processDue(now), schedules.processDue(now)]);
+  await schedules.processDue(now);
+  expect(await dates()).toEqual(['2096-01-31', '2096-02-29', '2096-03-31']);
+  await api().delete(record).set('Authorization', a).expect(200);
+  expect(await dates()).toHaveLength(3);
+});
+it('rolls back a failed occurrence, retries safely and does not duplicate existing dates', async () => {
+  const path = '/recurring-expenses';
+  const { body } = await api()
+    .post(path)
+    .set('Authorization', a)
+    .send({ ...expense, date: '2097-04-01', frequency: 'daily' })
+    .expect(201);
+  const schedule = body.data.id;
+  const now = new Date('2097-04-02T01:00Z');
+  const logs = jest
+    .spyOn((schedules as any).logger, 'error')
+    .mockImplementation(() => {});
+  await db.query(
+    `ALTER TABLE expense_tracker.recurring_expense ADD CONSTRAINT simulate_failure CHECK ("nextDate" < '2097-04-03')`,
+  );
+  try {
+    await schedules.processDue(now);
+    expect(logs).toHaveBeenCalled();
+    expect(
+      await db.query(
+        'SELECT id FROM expense_tracker.expense WHERE "scheduleId"=$1',
+        [schedule],
+      ),
+    ).toHaveLength(0);
+  } finally {
+    logs.mockRestore();
+    await db.query(
+      'ALTER TABLE expense_tracker.recurring_expense DROP CONSTRAINT simulate_failure',
+    );
+  }
+  await schedules.processDue(now);
+  await db.query(
+    `UPDATE expense_tracker.recurring_expense SET "nextDate"='2097-04-01' WHERE id=$1`,
+    [schedule],
+  );
+  await schedules.processDue(now);
+  expect(
+    await db.query(
+      'SELECT id FROM expense_tracker.expense WHERE "scheduleId"=$1',
+      [schedule],
+    ),
+  ).toHaveLength(2);
+  await api()
+    .delete(path + '/' + schedule)
+    .set('Authorization', a)
+    .expect(200);
+});
+it('creates an initial expense atomically and rejects unknown categories', async () => {
+  const path = '/recurring-expenses';
+  const input = {
+    ...expense,
+    date: new Date().toISOString().slice(0, 10),
+    frequency: 'weekly',
+  };
+  await api()
+    .post(path)
+    .set('Authorization', a)
+    .send({ ...input, category: 'missing' })
+    .expect(400);
+  const { body } = await api()
+    .post(path)
+    .set('Authorization', a)
+    .send(input)
+    .expect(201);
+  expect(
+    await db.query(
+      'SELECT id FROM expense_tracker.expense WHERE "scheduleId"=$1',
+      [body.data.id],
+    ),
+  ).toHaveLength(1);
+  await api()
+    .delete(path + '/' + body.data.id)
+    .set('Authorization', a)
+    .expect(200);
+});
+it('rotates the cookie once, denies cross-origin refresh, and revokes access on logout', async () => {
+  const old = cookie(second);
+  expect(second.headers['set-cookie'][0]).toMatch(/HttpOnly.*SameSite=Strict/);
+  const renew = () =>
+    api().post('/auth/refresh').set(header).set('Cookie', old);
+  await renew().set('Origin', 'https://other.example').expect(403);
+  const results = await Promise.all([renew(), renew()]);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 401]);
+  const session = results.find((r) => r.status === 200);
+  await api()
+    .post('/auth/logout')
+    .set(header)
+    .set('Cookie', cookie(session))
+    .expect(204);
+  await api().get('/users/me').set('Authorization', token(session)).expect(401);
+  await api().get('/users/me').set('Authorization', b).expect(401);
+  await api()
+    .post('/auth/refresh')
+    .set(header)
+    .set('Cookie', cookie(session))
+    .expect(401);
+});
+it('expires access tokens and invalidates all sessions on password reset', async () => {
+  const jwt = app.get(JwtService);
+  const { sid, sub, version } = jwt.decode(first.body.data.access_token);
+  const expired = jwt.sign({ sid, sub, version }, { expiresIn: -1 });
+  await api()
+    .get('/users/me')
+    .set('Authorization', 'Bearer ' + expired)
+    .expect(401);
+  const additional = await login('alice').expect(200);
+  await api()
+    .post('/auth/forgot-password')
+    .send({ email: account('alice').email })
+    .expect(202);
+  for (let i = 0; i < 100 && !mail.send.mock.calls.length; i++)
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  const reset = { token: mail.send.mock.calls[0][1], password: 'Newpass2!' };
+  await api().post('/auth/reset-password').send(reset).expect(204);
+  await api().post('/auth/reset-password').send(reset).expect(400);
+  for (const s of [first, additional]) {
+    await api().get('/users/me').set('Authorization', token(s)).expect(401);
+    await api()
+      .post('/auth/refresh')
+      .set(header)
+      .set('Cookie', cookie(s))
+      .expect(401);
+  }
+  await login('alice').expect(401);
+  await api()
+    .post('/auth/login')
+    .set(header)
+    .send({ ...accountLogin('alice'), password: reset.password })
+    .expect(200);
+  await login('alice').expect(429);
 });

@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { postRequest } from "../../../../utils/axios";
+import { postRequest } from "../../../../utils/api";
 import { ApiSuccessResponse } from "../../../../model/api-success-response";
 import { ApiEndpoints } from "../../../../utils/api-endpoints";
 import { ReactQueryNames } from "../../../../utils/react-query-names";
@@ -15,13 +15,12 @@ interface SignUpRequest {
 interface SignUpResponse {
   name: string;
   email: string;
-  access_token: string;
 }
 
 const callSignUpApi = async (request: SignUpRequest) => {
   const response = await postRequest<ApiSuccessResponse<SignUpResponse>>(
     ApiEndpoints.SIGNUP,
-    request
+    request,
   );
 
   return response.data;
@@ -29,6 +28,7 @@ const callSignUpApi = async (request: SignUpRequest) => {
 
 export const useSignUp = () => {
   return useMutation({
+    gcTime: 0,
     mutationFn: callSignUpApi,
     mutationKey: [ReactQueryNames.SIGNUP],
   });

@@ -1,20 +1,8 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { RecurringExpenseController } from './recurring-expense.controller';
-import { RecurringExpenseService } from './recurring-expense.service';
-
-describe('RecurringExpenseController', () => {
-  let controller: RecurringExpenseController;
-
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [RecurringExpenseController],
-      providers: [RecurringExpenseService],
-    }).compile();
-
-    controller = module.get<RecurringExpenseController>(RecurringExpenseController);
+it('uses the authenticated owner to pause a schedule', async () => {
+  const setActive = jest.fn();
+  await new RecurringExpenseController({ setActive } as any).setActive(2, 8, {
+    active: false,
   });
-
-  it('should be defined', () => {
-    expect(controller).toBeDefined();
-  });
+  expect(setActive).toHaveBeenCalledWith(2, 8, false);
 });

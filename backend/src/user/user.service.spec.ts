@@ -1,18 +1,15 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { UserService } from './user.service';
-
-describe('UserService', () => {
-  let service: UserService;
-
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [UserService],
-    }).compile();
-
-    service = module.get<UserService>(UserService);
-  });
-
-  it('should be defined', () => {
-    expect(service).toBeDefined();
-  });
+import { compare } from 'bcryptjs';
+it('hashes the password and ignores server-owned fields', async () => {
+  const save = jest.fn();
+  const users = new UserService({} as any, { save } as any);
+  await users.create({
+    password: 'Newpass1!',
+    sessionVersion: 9,
+    id: 5,
+  } as any);
+  const row = save.mock.calls[0][0];
+  expect(await compare('Newpass1!', row.password)).toBe(true);
+  expect(row.id).toBeUndefined();
+  expect(row.sessionVersion).toBeUndefined();
 });

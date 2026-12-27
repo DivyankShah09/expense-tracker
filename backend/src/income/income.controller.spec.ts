@@ -1,20 +1,7 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { IncomeController } from './income.controller';
-import { IncomeService } from './income.service';
-
-describe('IncomeController', () => {
-  let controller: IncomeController;
-
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [IncomeController],
-      providers: [IncomeService],
-    }).compile();
-
-    controller = module.get<IncomeController>(IncomeController);
-  });
-
-  it('should be defined', () => {
-    expect(controller).toBeDefined();
-  });
+it('passes the authenticated owner and filters to income queries', async () => {
+  const list = jest.fn().mockResolvedValue([]);
+  const controller = new IncomeController({ list } as any);
+  expect((await controller.list(42, { year: '2025' })).data).toEqual([]);
+  expect(list).toHaveBeenCalledWith(42, { year: '2025' });
 });

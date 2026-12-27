@@ -1,3 +1,4 @@
+import { amountColumn } from '../../database/amount-column';
 import { User } from 'src/user/entities/user.entity';
 import { Column, Entity, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 
@@ -12,14 +13,14 @@ export class Income {
   @Column()
   description: string;
 
-  @Column('double precision')
+  @Column(amountColumn)
   amount: number;
 
   @Column({ type: Date })
   date: Date;
 
   // Many incomes belong to one user
-  @ManyToOne(() => User, (user) => user.incomes)
+  @ManyToOne(() => User, (user) => user.incomes, { nullable: false })
   user: User;
 
   constructor(income: Partial<Income>) {

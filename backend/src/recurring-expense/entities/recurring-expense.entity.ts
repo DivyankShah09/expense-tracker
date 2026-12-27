@@ -1,3 +1,4 @@
+import { amountColumn } from '../../database/amount-column';
 import { Column, Entity, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 import { Category } from '../../category/entities/category.entity';
 import { User } from 'src/user/entities/user.entity';
@@ -13,7 +14,7 @@ export class RecurringExpense {
   @Column()
   description: string;
 
-  @Column()
+  @Column(amountColumn)
   amount: number;
 
   @Column()
@@ -22,11 +23,19 @@ export class RecurringExpense {
   @Column()
   frequency: string;
 
-  @ManyToOne(() => Category, (category) => category.recurringExpenses)
+  @ManyToOne(() => Category, (category) => category.recurringExpenses, {
+    nullable: false,
+  })
   category: Category;
 
-  @ManyToOne(() => User, (user) => user.recurringExpenses)
+  @ManyToOne(() => User, (user) => user.recurringExpenses, { nullable: false })
   user: User;
+
+  @Column()
+  billingDay: number;
+
+  @Column({default:true})
+  active: boolean;
 
   constructor(recurringExpense: Partial<RecurringExpense>) {
     Object.assign(this, recurringExpense);

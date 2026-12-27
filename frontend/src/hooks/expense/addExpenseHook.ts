@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { ApiSuccessResponse } from "../../model/api-success-response";
 import { ApiEndpoints } from "../../utils/api-endpoints";
-import { postRequest } from "../../utils/axios";
+import { postRequest } from "../../utils/api";
 import { ReactQueryNames } from "../../utils/react-query-names";
 import { Expense } from "../../interfaces/Expense";
 
@@ -21,13 +21,13 @@ interface AddExpenseResponse {
 const callAddExpenseApi = async (request: Expense) => {
   const response = await postRequest<ApiSuccessResponse<AddExpenseResponse>>(
     ApiEndpoints.ADD_EXPENSE,
-    request
+    request,
   );
   return response.data;
 };
 
 const callAddRecurringExpenseApi = async (
-  request: AddRecurringExpenseRequest
+  request: AddRecurringExpenseRequest,
 ) => {
   const response = await postRequest<
     ApiSuccessResponse<AddRecurringExpenseRequest>
