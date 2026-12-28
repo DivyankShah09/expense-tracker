@@ -131,6 +131,19 @@ beforeAll(async () => {
     ),
   ).toEqual([{ table_name: 'income' }]);
   await db.query(transferSources);
+  await db.query(`
+ INSERT INTO expense_tracker.institution ("userId",name) VALUES (1,'Fixture bank');
+ INSERT INTO expense_tracker.financial_account ("userId","institutionId",type,name,"openingBalance") VALUES (1,1,'Savings','Fixture',10);
+ INSERT INTO expense_tracker.income ("userId","accountId",amount,title,description,date) VALUES (1,1,40.25,'Pay','Pay','2024-01-01');
+ INSERT INTO expense_tracker.expense ("userId","accountId",amount,title,description,date,"categoryId") VALUES (1,1,5.15,'Food','Food','2024-01-01',1);`);
+  const balances = readFileSync('migrations/account-balances.sql', 'utf8');
+  await db.query(balances);
+  await db.query(balances);
+  expect(
+    await db.query(
+      'SELECT "currentBalance" FROM expense_tracker.financial_account WHERE id=1',
+    ),
+  ).toEqual([{ currentBalance: '45.10' }]);
   await db.query(schema);
   expect(
     (
@@ -517,6 +530,38 @@ it('scopes foreign transfers and reasons and rounds the received/sent rate half 
     .delete('/institutions/' + institutionId)
     .set('Authorization', a)
     .expect(200);
+});
+
+it('stores exact balances across concurrent deposits, rollbacks and account changes', async () => {
+  const read = async () =>
+    (
+      await db.query(
+        'SELECT "currentBalance" AS balance FROM expense_tracker.financial_account WHERE id=1',
+      )
+    )[0].balance;
+  const deposit = `INSERT INTO expense_tracker.income ("userId","accountId",amount,title,description,date) VALUES (1,1,0.01,'Concurrent','Pay','2024-02-01')`;
+  expect(await read()).toBe('45.10');
+  await Promise.all(Array.from({ length: 12 }, () => db.query(deposit)));
+  expect(await read()).toBe('45.22');
+  await expect(
+    db.transaction(async (tx) => {
+      await tx.query(deposit);
+      throw Error('rollback');
+    }),
+  ).rejects.toThrow('rollback');
+  expect(await read()).toBe('45.22');
+  await db.query(
+    `DELETE FROM expense_tracker.income WHERE "userId"=1 AND title='Concurrent'`,
+  );
+  expect(await read()).toBe('45.10');
+  await db.query(
+    `UPDATE expense_tracker.financial_account SET "openingBalance"=-100,type='Credit card' WHERE id=1`,
+  );
+  expect(await read()).toBe('64.90');
+  await db.query(
+    `DELETE FROM expense_tracker.income WHERE "userId"=1; DELETE FROM expense_tracker.expense WHERE "userId"=1;`,
+  );
+  expect(await read()).toBe('100.00');
 });
 
 it('groups owner-only accounts and protects linked records', async () => {

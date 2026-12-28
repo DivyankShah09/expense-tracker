@@ -56,6 +56,16 @@ export class FinancialAccount {
     transformer: { to: (value: number) => value, from: Number },
   })
   openingBalance: number;
+
+  @Column({
+    type: 'numeric',
+    precision: 24,
+    scale: 2,
+    insert: false,
+    update: false,
+    transformer: { to: (value: number) => value, from: Number },
+  })
+  currentBalance: number;
 }
 
 export async function requireAccount(

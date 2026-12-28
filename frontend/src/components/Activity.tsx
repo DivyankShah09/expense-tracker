@@ -1,7 +1,7 @@
 import { accountMatcher } from "../hooks/accounts";
 import { AccountFilter } from "./AccountEditor";
 import { useInstitutions, accountNames } from "../hooks/accounts";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Pencil,
@@ -123,6 +123,8 @@ export function Activity({
     </div>
   );
 }
+const IncomeChart = lazy(() => import("../pages/income/IncomeChart"));
+
 export function History({ income = false }: { income?: boolean }) {
   const banks = useInstitutions();
   const [account, setAccount] = useState("");
@@ -160,6 +162,11 @@ export function History({ income = false }: { income?: boolean }) {
       >
         <AddLink income={income} />
       </PageTitle>
+      {income && filtered.length > 0 && (
+        <Suspense fallback={<Loading />}>
+          <IncomeChart entries={filtered} />
+        </Suspense>
+      )}
       <section className="panel">
         <div className="split">
           <h2>

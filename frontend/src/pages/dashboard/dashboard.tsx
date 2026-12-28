@@ -28,8 +28,11 @@ export default function Dashboard() {
   const [year, setYear] = useState(current),
     [start, setStart] = useState(""),
     [end, setEnd] = useState("");
-  const expenses = useGetExpenses(year),
-    incomes = useGetIncomes(year);
+  const selectedYear = year || undefined;
+  const minDate = year ? year + "-01-01" : undefined;
+  const maxDate = year ? year + "-12-31" : undefined;
+  const expenses = useGetExpenses(selectedYear),
+    incomes = useGetIncomes(selectedYear);
   const [account, setAccount] = useState("");
   const banks = useInstitutions();
   const matchesAccount = accountMatcher(banks.data || [], account);
@@ -72,6 +75,7 @@ export default function Dashboard() {
               reset();
             }}
           >
+            <option value="">All years</option>
             {Array.from({ length: 22 }, (_, i) => Number(current) + 1 - i).map(
               (y) => (
                 <option key={y}>{y}</option>
@@ -88,16 +92,16 @@ export default function Dashboard() {
             <Field
               label="From"
               type="date"
-              min={year + "-01-01"}
-              max={year + "-12-31"}
+              min={minDate}
+              max={maxDate}
               value={start}
               onChange={(e) => setStart(e.target.value)}
             />
             <Field
               label="To"
               type="date"
-              min={year + "-01-01"}
-              max={year + "-12-31"}
+              min={minDate}
+              max={maxDate}
               value={end}
               onChange={(e) => setEnd(e.target.value)}
             />
@@ -116,7 +120,8 @@ export default function Dashboard() {
         </details>
         {(start || end) && (
           <button className="text-link" onClick={reset}>
-            {start || year + "-01-01"} – {end || year + "-12-31"} ×
+            {start || minDate || "First transaction"} –{" "}
+            {end || maxDate || "Last transaction"} ×
           </button>
         )}
       </div>
@@ -181,7 +186,7 @@ export default function Dashboard() {
               </section>
             ))}
           </div>
-          <Insights expenses={spent} incomes={earned} />
+          <Insights allYears={!year} expenses={spent} incomes={earned} />
           <section className="panel">
             <div className="split">
               <h2>Recent transactions</h2>

@@ -145,6 +145,20 @@ rows. NestJS scopes account queries and writes to the authenticated user.
 
 ## Upgrading an existing Supabase installation
 
+### Stored account balances
+
+After the financial institutions migration, run [account-balances.sql](backend/migrations/account-balances.sql)
+as the schema owner before deploying the backend. Fresh installs include it.
+The migration briefly locks ledger writes and backfills existing accounts.
+PostgreSQL triggers maintain signed `netActivity` in the transaction that
+changes the income or expense. The stored generated column `currentBalance`
+includes the opening balance and reverses the sign for credit cards. The API
+returns it as `balance`. Account reads no longer scan the ledger.
+
+Use ordinary INSERT, UPDATE and DELETE for imports. TRUNCATE and imports with
+triggers disabled bypass row triggers. Rerun the migration after such operations
+to reconcile balances. Avoid writing `netActivity` directly.
+
 ### Transfer sources
 
 After the financial institutions and foreign transfers migrations, run [transfer-sources.sql](backend/migrations/transfer-sources.sql) to link transfers to a financial institution. Existing transfers stay unassigned until edited.

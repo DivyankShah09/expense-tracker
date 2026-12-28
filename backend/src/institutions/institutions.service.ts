@@ -8,28 +8,10 @@ export class InstitutionsService {
   async list(userId: number) {
     const [institutions, accounts] = await Promise.all([
       this.db.find(Institution, { where: { userId }, order: { name: 'ASC' } }),
-      // Aggregate once per owner. Only posted expenses count, never schedule templates.
-      this.db.query<Array<FinancialAccount & { balance: number }>>(
-        `
-        WITH movements AS (
-          SELECT "accountId", amount FROM expense_tracker.income
-          WHERE "userId"=$1 AND "accountId" IS NOT NULL
-          UNION ALL
-          SELECT "accountId", -amount FROM expense_tracker.expense
-          WHERE "userId"=$1 AND "accountId" IS NOT NULL
-        ), totals AS (
-          SELECT "accountId", sum(amount) AS net FROM movements GROUP BY "accountId"
-        )
-        SELECT a.id, a."institutionId", a.name, a.type,
-               a."openingBalance"::float8 AS "openingBalance",
-               ((a."openingBalance" + coalesce(t.net, 0)) *
-                 CASE WHEN a.type='Credit card' THEN -1 ELSE 1 END)::float8 AS balance
-        FROM expense_tracker.financial_account a
-        LEFT JOIN totals t ON t."accountId"=a.id
-        WHERE a."userId"=$1 ORDER BY a.name, a.id
-      `,
-        [userId],
-      ),
+      this.db.find(FinancialAccount, {
+        where: { userId },
+        order: { name: 'ASC', id: 'ASC' },
+      }),
     ]);
     const grouped = new Map<
       number,
@@ -41,7 +23,7 @@ export class InstitutionsService {
       type,
       openingBalance,
       institutionId,
-      balance,
+      currentBalance: balance,
     } of accounts) {
       const rows = grouped.get(institutionId) ?? [];
       rows.push({ id, name, type, openingBalance, balance });

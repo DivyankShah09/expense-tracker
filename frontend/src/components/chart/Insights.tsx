@@ -1,3 +1,4 @@
+import { timeline } from "./timeline";
 import { useState } from "react";
 import {
   Area,
@@ -24,22 +25,26 @@ const colors = [
   "#62999a",
   "#7584cb",
 ];
-const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 export function Insights({
   expenses,
   incomes,
+  allYears = false,
 }: {
   expenses: Entry[];
   incomes: Entry[];
+  allYears?: boolean;
 }) {
   const [bars, setBars] = useState(false);
-  const trend = months.map(
+  const { labels, indexOfDate, annual } = timeline(
+    allYears ? [...expenses, ...incomes].map((e) => e.date) : [],
+  );
+  const trend = labels.map(
     (month) =>
       ({ month, Income: 0, Expenses: 0 }) as Record<string, string | number>,
   );
   const categories = new Map<string, number>();
   function add(entry: Entry) {
-    const m = trend[Number(entry.date.slice(5, 7)) - 1],
+    const m = trend[indexOfDate(entry.date)],
       key = entry.category ? "Expenses" : "Income";
     m[key] = Number(m[key]) + entry.amount;
     if (entry.category) {
@@ -70,6 +75,7 @@ export function Insights({
         axisLine={false}
         tickLine={false}
         dy={8}
+        interval={allYears ? "preserveStartEnd" : "preserveEnd"}
         minTickGap={8}
         tick={{ fill: "var(--muted)", fontSize: 11 }}
       />
@@ -98,7 +104,13 @@ export function Insights({
     <div className="insights">
       <section className="panel">
         <div className="split">
-          <h2>{bars ? "Monthly categories" : "Cash flow"}</h2>
+          <h2>
+            {bars
+              ? annual
+                ? "Yearly categories"
+                : "Monthly categories"
+              : "Cash flow"}
+          </h2>
           <div className="segments">
             <button aria-pressed={!bars} onClick={() => setBars(false)}>
               Cash flow
@@ -164,6 +176,7 @@ export function Insights({
                 ))}
                 {["Income", "Expenses"].map((n, i) => (
                   <Area
+                    dot={trend.length === 1}
                     type="monotone"
                     dataKey={n}
                     key={n}
