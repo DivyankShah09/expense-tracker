@@ -1,6 +1,8 @@
-import { useState, FormEvent } from "react";
+import { AccountEditor } from "../../components/AccountEditor";
+import { useInstitutions } from "../../hooks/accounts";
+import { useState, FormEvent, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { ArrowRight, Pencil, Trash2 } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { toast } from "react-toastify";
 import {
   currentUser,
@@ -10,15 +12,9 @@ import {
   deleteRequest,
 } from "../../utils/api";
 import { SavedChoice } from "../../components/IncomeSourceField";
-import {
-  Field,
-  PageTitle,
-  Loading,
-  Empty,
-  Confirm,
-  today,
-} from "../../components/ui";
+import { Field, PageTitle, Loading, Confirm, today } from "../../components/ui";
 import { conversion } from "./rate";
+import { Report } from "./Report";
 import "./transfers.css";
 
 type Country = {
@@ -27,7 +23,7 @@ type Country = {
   currencies: { currency: string; digits: number }[];
 };
 type Side = { country: string; currency: string; amount: string };
-type Transfer = {
+export type Transfer = {
   id: number;
   date: string;
   originCountry: string;
@@ -37,6 +33,8 @@ type Transfer = {
   originAmount: string;
   recipientAmount: string;
   rate: string;
+  institutionId?: number | null;
+  institutionName?: string | null;
   reasonId: number | null;
   reason: string | null;
 };
@@ -135,6 +133,15 @@ function Editor({
   row?: Transfer;
   done: () => void;
 }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  const banks = useInstitutions();
+  const [bank, setBank] = useState(String(row?.institutionId ?? ""));
+  const [adding, setAdding] = useState(false);
   const [from, setFrom] = useState({
     country: row?.originCountry || "CA",
     currency: row?.originCurrency || "CAD",
@@ -156,6 +163,7 @@ function Editor({
         recipientCountry: to.country,
         recipientCurrency: to.currency,
         recipientAmount: to.amount,
+        institutionId: Number(form.get("institutionId")),
         reasonId: Number(form.get("reasonId")) || null,
       };
       if (row) await patchRequest(path + "/" + row.id, body);
@@ -171,46 +179,104 @@ function Editor({
     if (!save.isPending && rate) save.mutate(new FormData(e.currentTarget));
   }
   return (
-    <form className="panel fx-editor" onSubmit={submit}>
-      <h2>{row ? "Edit transfer" : "New transfer"}</h2>
-      <Field
-        label="Date"
-        name="date"
-        type="date"
-        required
-        defaultValue={row?.date || today()}
-      />
-      <div className="fx-pair">
-        <Amount
-          label="Origin"
-          value={from}
-          change={setFrom}
-          countries={countries}
-          other={to.country}
+    <dialog
+      ref={ref}
+      className="fx-modal"
+      aria-labelledby="fx-heading"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!save.isPending) done();
+      }}
+    >
+      <form className="fx-editor" onSubmit={submit}>
+        <div className="split">
+          <h2 id="fx-heading">{row ? "Edit transfer" : "Add transfer"}</h2>
+          <button
+            type="button"
+            className="icon"
+            aria-label="Close"
+            disabled={save.isPending}
+            onClick={done}
+          >
+            <X />
+          </button>
+        </div>
+        <Field
+          label="Date"
+          name="date"
+          type="date"
+          required
+          defaultValue={row?.date || today()}
         />
-        <Amount
-          label="Recipient"
-          value={to}
-          change={setTo}
-          countries={countries}
-          other={from.country}
-        />
-      </div>
-      <div className="fx-rate">
-        <span>Conversion rate</span>
-        <output aria-live="polite">
-          {rate && to.currency
-            ? "1 " + from.currency + " = " + rate + " " + to.currency
-            : "Received ÷ sent"}
-        </output>
-      </div>
-      <SavedChoice reason initial={row?.reasonId} />
-      {from.amount && to.amount && !rate && (
-        <span role="alert">Enter two positive amounts.</span>
-      )}
-      {save.isError && <span role="alert">{save.error.message}</span>}
-      <div className="actions">
-        {row && (
+        <div className="fx-pair">
+          <Amount
+            label="Origin"
+            value={from}
+            change={setFrom}
+            countries={countries}
+            other={to.country}
+          />
+          <Amount
+            label="Recipient"
+            value={to}
+            change={setTo}
+            countries={countries}
+            other={from.country}
+          />
+        </div>
+        <div className="fx-rate">
+          <span>Conversion rate</span>
+          <output aria-live="polite">
+            {rate && to.currency
+              ? "1 " + from.currency + " = " + rate + " " + to.currency
+              : "Received ÷ sent"}
+          </output>
+        </div>
+        <div className="account-field">
+          <div>
+            <label htmlFor="institutionId">Financial institution</label>
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => setAdding(true)}
+            >
+              + Add institution
+            </button>
+          </div>
+          <select
+            id="institutionId"
+            name="institutionId"
+            required
+            value={bank}
+            onChange={(e) => setBank(e.target.value)}
+          >
+            <option value="" disabled>
+              {banks.isLoading
+                ? "Loading institutions…"
+                : "Select an institution"}
+            </option>
+            {banks.data?.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.name}
+              </option>
+            ))}
+          </select>
+          {banks.isError && (
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => banks.refetch()}
+            >
+              Retry loading institutions
+            </button>
+          )}
+        </div>
+        <SavedChoice reason initial={row?.reasonId} />
+        {from.amount && to.amount && !rate && (
+          <span role="alert">Enter two positive amounts.</span>
+        )}
+        {save.isError && <span role="alert">{save.error.message}</span>}
+        <div className="actions">
           <button
             type="button"
             className="btn outline"
@@ -219,29 +285,38 @@ function Editor({
           >
             Cancel
           </button>
-        )}
-        <button className="btn" disabled={save.isPending}>
-          {save.isPending ? "Saving…" : row ? "Save changes" : "Save transfer"}
-        </button>
-      </div>
-    </form>
+
+          <button className="btn" disabled={save.isPending}>
+            {save.isPending
+              ? "Saving…"
+              : row
+                ? "Save changes"
+                : "Save transfer"}
+          </button>
+        </div>
+      </form>
+      {adding && (
+        <AccountEditor
+          target={{ kind: "institution" }}
+          onClose={() => setAdding(false)}
+          onSave={(id) => {
+            if (id) setBank(String(id));
+            setAdding(false);
+          }}
+        />
+      )}
+    </dialog>
   );
 }
 
 export default function Transfers() {
   const options = useList<Country>(path + "/countries"),
     history = useList<Transfer>(path);
-  const [editing, edit] = useState<Transfer>(),
-    [version, reset] = useState(0),
+  const [editing, edit] = useState<Transfer | "new">(),
     [selected, select] = useState<Transfer>();
-  const done = () => {
-    edit(undefined);
-    reset((v) => v + 1);
-  };
   const remove = useMutation({
     mutationFn: (id: number) => deleteRequest(path + "/" + id),
-    onSuccess: (_, id) => {
-      if (editing?.id === id) done();
+    onSuccess: () => {
       select(undefined);
       toast.success("Transfer deleted");
     },
@@ -250,80 +325,49 @@ export default function Transfers() {
       toast.error(e.message);
     },
   });
-  const name = (code: string) =>
-    options.data?.find((c) => c.code === code)?.name || code;
+  const names = new Map(options.data?.map((c) => [c.code, c.name]));
   return (
     <>
       <PageTitle
         title="Foreign transfers"
-        subtitle="Record money sent abroad and the amount received. These records stay separate from income and expenses."
-      />
-      <div className="fx-layout">
-        {options.data ? (
-          <Editor
-            key={editing?.id ? "edit" + editing.id : "new" + version}
-            countries={options.data}
-            row={editing}
-            done={done}
-          />
-        ) : options.isError ? (
-          <button className="btn" onClick={() => options.refetch()}>
-            Retry loading countries
-          </button>
-        ) : (
-          <Loading />
-        )}
-        <section className="panel">
-          <h2>Transfer history</h2>
-          {history.isLoading ? (
-            <Loading />
-          ) : history.isError ? (
-            <button className="text-link" onClick={() => history.refetch()}>
-              Retry loading transfers
-            </button>
-          ) : !history.data?.length ? (
-            <Empty title="No transfers yet" />
-          ) : (
-            history.data.map((t) => (
-              <article className="fx-row" key={t.id}>
-                <div>
-                  <small>
-                    {t.date} {t.reason && " · " + t.reason}
-                  </small>
-                  <strong>
-                    {name(t.originCountry)} <ArrowRight size={15} />{" "}
-                    {name(t.recipientCountry)}
-                  </strong>
-                  <div>
-                    {t.originAmount} {t.originCurrency} → {t.recipientAmount}{" "}
-                    {t.recipientCurrency}
-                  </div>
-                  <small>
-                    1 {t.originCurrency} = {t.rate} {t.recipientCurrency}
-                  </small>
-                </div>
-                <button
-                  className="icon"
-                  aria-label={"Edit transfer " + t.date}
-                  onClick={() => {
-                    edit(t);
-                    window.scrollTo(0, 0);
-                  }}
-                >
-                  <Pencil />
-                </button>
-                <button
-                  className="icon trash"
-                  aria-label={"Delete transfer " + t.date}
-                  onClick={() => select(t)}
-                >
-                  <Trash2 />
-                </button>
-              </article>
-            ))
-          )}
-        </section>
-      </div>
+        subtitle="Track what you sent abroad and how your exchange rates changed."
+      >
+        <button
+          className="btn"
+          disabled={!options.data}
+          onClick={() => edit("new")}
+        >
+          <Plus />
+          Add transfer
+        </button>
+      </PageTitle>
+      {editing && options.data && (
+        <Editor
+          countries={options.data}
+          row={editing === "new" ? undefined : editing}
+          done={() => edit(undefined)}
+        />
+      )}
+      {history.isError || options.isError ? (
+        <button
+          className="text-link"
+          onClick={() => {
+            options.refetch();
+            history.refetch();
+          }}
+        >
+          Retry loading transfers
+        </button>
+      ) : history.data && options.data ? (
+        <Report
+          rows={history.data}
+          name={(code) => names.get(code) || code}
+          edit={edit}
+          remove={select}
+        />
+      ) : (
+        <Loading />
+      )}
       {selected && (
         <Confirm
           title="Delete transfer?"

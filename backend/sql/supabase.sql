@@ -195,4 +195,10 @@ CREATE INDEX IF NOT EXISTS transfer_owner_date ON expense_tracker.foreign_transf
 CREATE INDEX IF NOT EXISTS transfer_owner_reason ON expense_tracker.foreign_transfer ("userId","reasonId") WHERE "reasonId" IS NOT NULL;
 ALTER TABLE expense_tracker.foreign_transfer ENABLE ROW LEVEL SECURITY;
 ALTER TABLE expense_tracker.transfer_reason ENABLE ROW LEVEL SECURITY;
+ALTER TABLE expense_tracker.foreign_transfer ADD COLUMN IF NOT EXISTS "institutionId" integer;
+ALTER TABLE expense_tracker.foreign_transfer DROP CONSTRAINT IF EXISTS transfer_owned_institution;
+ALTER TABLE expense_tracker.foreign_transfer ADD CONSTRAINT transfer_owned_institution
+  FOREIGN KEY ("userId","institutionId") REFERENCES expense_tracker.institution ("userId",id);
+CREATE INDEX IF NOT EXISTS transfer_owner_institution ON expense_tracker.foreign_transfer ("userId","institutionId")
+  WHERE "institutionId" IS NOT NULL;
 COMMIT;

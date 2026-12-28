@@ -32,12 +32,14 @@ export class HttpErrors implements ExceptionFilter {
       }
       if (
         code === '23503' &&
-        (constraint === 'owned_account' || table === 'financial_account')
+        (constraint === 'owned_account' ||
+          table === 'financial_account' ||
+          constraint === 'transfer_owned_institution')
       ) {
         error = new ConflictException(
           constraint === 'owned_account'
             ? 'Account unavailable or still linked to transactions or schedules.'
-            : 'Institution unavailable or still linked to accounts.',
+            : 'Institution unavailable or still linked to accounts or transfers.',
         );
       }
     }

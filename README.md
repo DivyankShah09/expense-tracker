@@ -16,7 +16,7 @@ Shared forms, transaction rows, dialogs, and theme controls live in `frontend/sr
 
 ### Foreign transfers
 
-Open **Transfers** to record the date, origin and recipient countries, and the
+Open **Foreign Transfers** to record the date, origin and recipient countries, and the
 amounts sent and received. Canada is the default origin. Currency choices use
 current Unicode CLDR data. The rate is the amount received divided by the
 amount sent, rounded half up to two decimals. **Add reason** saves a private
@@ -137,6 +137,10 @@ RLS is enabled without browser policies. The database owner can access all
 rows. NestJS scopes account queries and writes to the authenticated user.
 
 ## Upgrading an existing Supabase installation
+
+### Transfer sources
+
+After the financial institutions and foreign transfers migrations, run [transfer-sources.sql](backend/migrations/transfer-sources.sql) to link transfers to a financial institution. Existing transfers stay unassigned until edited.
 
 ### Foreign transfers
 

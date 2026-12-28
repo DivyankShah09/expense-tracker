@@ -72,6 +72,7 @@ const input = z
     recipientCurrency: currency,
     originAmount: amount,
     recipientAmount: amount,
+    institutionId: z.number().int().positive().max(2147483647),
     reasonId: z
       .number()
       .int()
@@ -134,8 +135,9 @@ class TransfersController {
         `SELECT t.id,to_char(t.date,'YYYY-MM-DD') AS date,t."originCountry",t."recipientCountry",t."originCurrency",t."recipientCurrency",
  trim_scale(t."originAmount")::text AS "originAmount",trim_scale(t."recipientAmount")::text AS "recipientAmount",
  (div(t."recipientAmount"*200+t."originAmount",2*t."originAmount")/100)::numeric(22,2)::text AS rate,
- t."reasonId",r.name AS reason
+ t."reasonId",r.name AS reason,t."institutionId",s.name AS "institutionName"
  FROM expense_tracker.foreign_transfer t LEFT JOIN expense_tracker.transfer_reason r ON r.id=t."reasonId" AND r."userId"=t."userId"
+ LEFT JOIN expense_tracker.institution s ON s.id=t."institutionId" AND s."userId"=t."userId"
  WHERE t."userId"=$1 ORDER BY t.date DESC,t.id DESC`,
         [owner],
       ),
@@ -165,6 +167,17 @@ class TransfersController {
       ).length
     )
       throw new BadRequestException('Choose one of your transfer reasons');
+    if (
+      !(
+        await this.db.query(
+          'SELECT 1 FROM expense_tracker.institution WHERE "userId"=$1 AND id=$2',
+          [owner, v.institutionId],
+        )
+      ).length
+    )
+      throw new BadRequestException(
+        'Choose one of your financial institutions',
+      );
     const args = [
       owner,
       v.date,
@@ -175,17 +188,18 @@ class TransfersController {
       v.originAmount,
       v.recipientAmount,
       v.reasonId,
+      v.institutionId,
     ];
     const fields =
       'date,"originCountry","recipientCountry","originCurrency","recipientCurrency","originAmount","recipientAmount","reasonId"';
     const values = '$2,$3,$4,$5,$6,$7,$8,$9';
     const [row] = key
       ? await this.db.query(
-          `WITH changed AS (UPDATE expense_tracker.foreign_transfer SET (${fields})=(${values}) WHERE "userId"=$1 AND id=$10 RETURNING id) SELECT id FROM changed`,
+          `WITH changed AS (UPDATE expense_tracker.foreign_transfer SET (${fields},"institutionId")=(${values},$10) WHERE "userId"=$1 AND id=$11 RETURNING id) SELECT id FROM changed`,
           [...args, key],
         )
       : await this.db.query(
-          `INSERT INTO expense_tracker.foreign_transfer ("userId",${fields}) VALUES ($1,${values}) RETURNING id`,
+          `INSERT INTO expense_tracker.foreign_transfer ("userId",${fields},"institutionId") VALUES ($1,${values},$10) RETURNING id`,
           args,
         );
     if (!row) throw new NotFoundException('Transfer not found');

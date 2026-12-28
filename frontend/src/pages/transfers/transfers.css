@@ -8,13 +8,12 @@
   min-width: 0;
 }
 .fx-layout {
-  grid-template-columns: 1.15fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .fx-pair {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.fx-rate,
-.fx-row {
+.fx-rate {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -31,22 +30,118 @@
 .fx-rate output {
   font-weight: 700;
 }
-.fx-row {
-  border-top: 1px solid var(--border);
-  padding: 16px 0;
-  margin-top: 12px;
+dialog.fx-modal {
+  width: 620px;
+  max-width: 94vw;
+  max-height: 92dvh;
+  overscroll-behavior: contain;
 }
-.fx-row > div {
-  display: grid;
-  gap: 6px;
-  flex: 1;
-  min-width: 125px;
-  overflow-wrap: anywhere;
+.fx-layout {
+  margin-bottom: 20px;
+  align-items: stretch;
 }
-.fx-row small {
+.fx-title,
+.fx-tools,
+.fx-filters,
+.fx-bounds,
+.fx-history > .split {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.fx-title,
+.fx-history > .split {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.fx-title select {
+  width: auto;
+  max-width: 100%;
+  height: 38px;
+  font-size: 13px;
+}
+.fx-history small {
   color: var(--muted);
+  font-weight: 500;
+  font-size: 14px;
+  margin-left: 8px;
 }
-@media (max-width: 1150px) {
+.fx-tools,
+.fx-filters {
+  align-items: end;
+  margin-bottom: 16px;
+}
+.fx-tools > input {
+  flex: 2 1 170px;
+}
+.fx-tools label,
+.fx-filters > label,
+.fx-bounds label {
+  flex: 1 1 120px;
+}
+.fx-bounds {
+  flex: 1 1 265px;
+}
+.fx-filters {
+  background: var(--soft);
+  padding: 16px;
+  border-radius: 16px;
+}
+.fx-scroll {
+  max-width: 100%;
+  overflow: auto;
+}
+.fx-history table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.fx-history th,
+.fx-history td {
+  padding: 12px 9px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+.fx-history th {
+  color: var(--muted);
+  background: var(--soft);
+  font-size: 13px;
+}
+.fx-history th button {
+  font-weight: 650;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 4px 0;
+}
+.fx-reason {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: color-mix(in srgb, var(--reason) 15%, var(--card));
+  color: color-mix(in srgb, var(--reason) 35%, var(--ink));
+  font-weight: 650;
+  font-size: 13px;
+  border-radius: 10px;
+  padding: 5px 9px;
+}
+.fx-history td:nth-child(n + 5),
+.fx-history th:nth-child(n + 5) {
+  text-align: right;
+}
+.fx-history tr:hover {
+  background: var(--soft);
+}
+.fx-history .icon {
+  display: inline-flex;
+}
+.fx-tools .btn {
+  height: 46px;
+}
+@media (max-width: 1050px) {
   .fx-layout {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -55,11 +150,64 @@
   .fx-pair {
     grid-template-columns: minmax(0, 1fr);
   }
-  .rail nav a {
-    min-width: 0;
-    font-size: clamp(9px, 2.7vw, 11px);
+  .fx-history table,
+  .fx-history tbody {
+    display: block;
   }
-  .rail nav {
-    gap: 0;
+  .fx-history thead {
+    display: none;
   }
+  .fx-history tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    border-top: 1px solid var(--border);
+    padding: 10px 0;
+  }
+  .fx-history td,
+  .fx-history td:nth-child(n + 5) {
+    border: 0;
+    padding: 6px 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+  .fx-history td:nth-child(even) {
+    text-align: right;
+  }
+  .fx-history td:nth-child(5):before,
+  .fx-history td:nth-child(6):before,
+  .fx-history td:nth-child(7):before {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    content: "Sent";
+  }
+  .fx-history td:nth-child(6):before {
+    content: "Received";
+  }
+  .fx-history td:nth-child(7):before {
+    content: "Rate";
+  }
+}
+
+.fx-layout .panel {
+  overflow: hidden;
+}
+
+.fx-reason::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--reason);
+}
+
+.fx-history .fx-source {
+  display: block;
+  margin: 4px 0 0;
+  font-size: 12px;
+  max-width: 180px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

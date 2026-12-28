@@ -2,7 +2,7 @@ import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
   Landmark,
-  ArrowLeftRight,
+  Globe,
   ArrowUpRight,
   ArrowDownLeft,
   Repeat2,
@@ -19,7 +19,7 @@ const menu = [
   { path: "/list-all-expenses", label: "Expenses", icon: ArrowUpRight },
   { path: "/list-all-incomes", label: "Income", icon: ArrowDownLeft },
   { path: "/recurring-expenses", label: "Recurring", icon: Repeat2 },
-  { path: "/transfers", label: "Transfers", icon: ArrowLeftRight },
+  { path: "/transfers", label: "Foreign Transfers", icon: Globe },
   { path: "/accounts", label: "Accounts", icon: Landmark },
 ];
 export default function SideBar() {

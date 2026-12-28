@@ -73,11 +73,15 @@ export function AccountEditor({
         );
         return result.data.data.id;
       }
-      const result = await postRequest<{ data: { account?: Account } }>(
-        institutionsPath,
-        { name, account: showAccount ? details : undefined },
-      );
-      return result.data.data.account?.id;
+      const result = await postRequest<{
+        data: { id: number; account?: Account };
+      }>(institutionsPath, {
+        name,
+        account: showAccount ? details : undefined,
+      });
+      return target.kind === "institution"
+        ? result.data.data.id
+        : result.data.data.account?.id;
     },
     onSuccess: onSave,
   });

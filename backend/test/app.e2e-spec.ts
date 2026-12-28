@@ -114,6 +114,23 @@ beforeAll(async () => {
   const transfers = readFileSync('migrations/foreign-transfers.sql', 'utf8');
   await db.query(transfers);
   await db.query(transfers);
+  const transferSources = readFileSync(
+    'migrations/transfer-sources.sql',
+    'utf8',
+  );
+  await db.query(
+    'ALTER TABLE expense_tracker.foreign_transfer ADD COLUMN "sourceId" integer',
+  );
+  await db.query(transferSources);
+  await db.query(
+    `SELECT "institutionId", "reasonId" FROM expense_tracker.foreign_transfer LIMIT 0`,
+  );
+  expect(
+    await db.query(
+      `SELECT table_name FROM information_schema.columns WHERE table_schema='expense_tracker' AND table_name IN ('income','foreign_transfer') AND column_name='sourceId'`,
+    ),
+  ).toEqual([{ table_name: 'income' }]);
+  await db.query(transferSources);
   await db.query(schema);
   expect(
     (
@@ -351,80 +368,6 @@ it('creates an initial expense atomically and rejects unknown categories', async
     .set('Authorization', a)
     .expect(200);
 });
-it('scopes foreign transfers and reasons and rounds the received/sent rate half up', async () => {
-  const path = '/transfers',
-    reasons = path + '/reasons';
-  await api().get(path).expect(401);
-  const reason = (
-    await api()
-      .post(reasons)
-      .set('Authorization', a)
-      .send({ name: 'Family' })
-      .expect(201)
-  ).body.data;
-  await api()
-    .post(reasons)
-    .set('Authorization', a)
-    .send({ name: 'family' })
-    .expect(409);
-  const list = async (url: string, token: string) =>
-    (await api().get(url).set('Authorization', token).expect(200)).body.data;
-  expect(await list(reasons, b)).toEqual([]);
-  const data = {
-    date: '2026-01-23',
-    originCountry: 'CA',
-    recipientCountry: 'IN',
-    originCurrency: 'CAD',
-    recipientCurrency: 'INR',
-    originAmount: '200',
-    recipientAmount: '12401',
-    reasonId: reason.id,
-  };
-  await api().post(path).set('Authorization', b).send(data).expect(400);
-  for (const invalid of [
-    { originAmount: '0' },
-    { recipientAmount: '-2' },
-    { originCurrency: 'USD' },
-    { originCountry: 'XX' },
-    { date: '2026-02-30' },
-    { recipientAmount: '0.001' },
-    { rate: '10' },
-  ])
-    await api()
-      .post(path)
-      .set('Authorization', a)
-      .send({ ...data, ...invalid })
-      .expect(400);
-  const url =
-    path +
-    '/' +
-    (await api().post(path).set('Authorization', a).send(data).expect(201)).body
-      .data.id;
-  expect(await list(path, b)).toEqual([]);
-  expect((await list(path, a))[0]).toMatchObject({
-    ...data,
-    rate: '62.01',
-    reason: 'Family',
-  });
-  await api()
-    .patch(url)
-    .set('Authorization', b)
-    .send({ ...data, reasonId: null })
-    .expect(404);
-  await api().delete(url).set('Authorization', b).expect(404);
-  await api()
-    .patch(url)
-    .set('Authorization', a)
-    .send({ ...data, reasonId: null, recipientAmount: '12400' })
-    .expect(200);
-  expect((await list(path, a))[0]).toMatchObject({
-    rate: '62.00',
-    reason: null,
-  });
-  await api().delete(url).set('Authorization', a).expect(200);
-  expect(await list(path, a)).toEqual([]);
-});
-
 it('isolates reusable income sources and supports assigning and clearing them', async () => {
   const path = '/incomes/sources';
   await api().get(path).expect(401);
@@ -465,6 +408,115 @@ it('isolates reusable income sources and supports assigning and clearing them', 
     .expect(200);
   expect(await read()).toMatchObject({ sourceId: null, sourceName: null });
   await api().delete(url).set('Authorization', a).expect(200);
+});
+
+it('scopes foreign transfers and reasons and rounds the received/sent rate half up', async () => {
+  const path = '/transfers',
+    reasons = path + '/reasons';
+  await api().get(path).expect(401);
+  const reason = (
+    await api()
+      .post(reasons)
+      .set('Authorization', a)
+      .send({ name: 'Family' })
+      .expect(201)
+  ).body.data;
+  await api()
+    .post(reasons)
+    .set('Authorization', a)
+    .send({ name: 'family' })
+    .expect(409);
+  const list = async (url: string, token: string) =>
+    (await api().get(url).set('Authorization', token).expect(200)).body.data;
+  expect(await list(reasons, b)).toEqual([]);
+  const institutionId = (
+    await api()
+      .post('/institutions')
+      .set('Authorization', a)
+      .send({ name: 'Test Bank' })
+      .expect(201)
+  ).body.data.id;
+  const data = {
+    institutionId,
+    date: '2026-01-23',
+    originCountry: 'CA',
+    recipientCountry: 'IN',
+    originCurrency: 'CAD',
+    recipientCurrency: 'INR',
+    originAmount: '200',
+    recipientAmount: '12401',
+    reasonId: reason.id,
+  };
+  await api().post(path).set('Authorization', b).send(data).expect(400);
+  for (const invalid of [
+    { institutionId: undefined },
+    { originAmount: '0' },
+    { recipientAmount: '-2' },
+    { originCurrency: 'USD' },
+    { originCountry: 'XX' },
+    { date: '2026-02-30' },
+    { recipientAmount: '0.001' },
+    { rate: '10' },
+  ])
+    await api()
+      .post(path)
+      .set('Authorization', a)
+      .send({ ...data, ...invalid })
+      .expect(400);
+  await api()
+    .post(path)
+    .set('Authorization', b)
+    .send({ ...data, reasonId: null, institutionId })
+    .expect(400);
+  const url =
+    path +
+    '/' +
+    (
+      await api()
+        .post(path)
+        .set('Authorization', a)
+        .send({ ...data, institutionId })
+        .expect(201)
+    ).body.data.id;
+  expect(await list(path, b)).toEqual([]);
+  expect((await list(path, a))[0]).toMatchObject({
+    ...data,
+    rate: '62.01',
+    reason: 'Family',
+    institutionId,
+    institutionName: 'Test Bank',
+  });
+  await api()
+    .patch(url)
+    .set('Authorization', b)
+    .send({ ...data, reasonId: null })
+    .expect(400);
+  await api().delete(url).set('Authorization', b).expect(404);
+  await api()
+    .patch(url)
+    .set('Authorization', a)
+    .send({ ...data, reasonId: null, recipientAmount: '12400' })
+    .expect(200);
+  expect((await list(path, a))[0]).toMatchObject({
+    rate: '62.00',
+    reason: null,
+  });
+  expect((await list(path, a))[0].institutionId).toBe(institutionId);
+  await api()
+    .patch(url)
+    .set('Authorization', a)
+    .send({ ...data, institutionId: null })
+    .expect(400);
+  await api()
+    .delete('/institutions/' + institutionId)
+    .set('Authorization', a)
+    .expect(409);
+  await api().delete(url).set('Authorization', a).expect(200);
+  expect(await list(path, a)).toEqual([]);
+  await api()
+    .delete('/institutions/' + institutionId)
+    .set('Authorization', a)
+    .expect(200);
 });
 
 it('groups owner-only accounts and protects linked records', async () => {

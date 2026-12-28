@@ -647,6 +647,7 @@ dialog p {
     border-top: 1px solid var(--border);
   }
   .rail nav a {
+    text-align: center;
     flex: 1;
     flex-direction: column;
     gap: 3px;
@@ -1031,5 +1032,15 @@ dialog p {
 @media (max-width: 370px) {
   .filters label:has(input[type="date"]) {
     grid-column: 1/-1;
+  }
+}
+
+@media (max-width: 560px) {
+  .rail nav a {
+    min-width: 0;
+    font-size: clamp(9px, 2.7vw, 11px);
+  }
+  .rail nav {
+    gap: 0;
   }
 }

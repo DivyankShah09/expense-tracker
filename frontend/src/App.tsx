@@ -1,4 +1,3 @@
-import Transfers from "./pages/transfers/Transfers";
 import Accounts from "./pages/accounts/Accounts";
 import Schedules from "./pages/expense/schedules";
 import {
@@ -26,6 +25,7 @@ import ForgotPassword, {
 } from "./pages/authentication/forgotpassword/forgotPassword";
 import Home from "./pages/home/Home";
 
+const Transfers = lazy(() => import("./pages/transfers/Transfers"));
 const Dashboard = lazy(() => import("./pages/dashboard/dashboard"));
 function ScrollReset() {
   const { pathname } = useLocation();
