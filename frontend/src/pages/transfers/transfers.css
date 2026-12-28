@@ -1,0 +1,65 @@
+.fx-layout,
+.fx-editor,
+.fx-pair,
+.fx-side {
+  display: grid;
+  gap: 18px;
+  align-items: start;
+  min-width: 0;
+}
+.fx-layout {
+  grid-template-columns: 1.15fr 1fr;
+}
+.fx-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.fx-rate,
+.fx-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fx-rate {
+  background: var(--tint);
+  color: var(--green);
+  justify-content: space-between;
+  border-radius: 14px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.fx-rate output {
+  font-weight: 700;
+}
+.fx-row {
+  border-top: 1px solid var(--border);
+  padding: 16px 0;
+  margin-top: 12px;
+}
+.fx-row > div {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 125px;
+  overflow-wrap: anywhere;
+}
+.fx-row small {
+  color: var(--muted);
+}
+@media (max-width: 1150px) {
+  .fx-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .fx-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rail nav a {
+    min-width: 0;
+    font-size: clamp(9px, 2.7vw, 11px);
+  }
+  .rail nav {
+    gap: 0;
+  }
+}

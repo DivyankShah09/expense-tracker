@@ -14,6 +14,15 @@ Shared forms, transaction rows, dialogs, and theme controls live in `frontend/sr
 
 ## Features
 
+### Foreign transfers
+
+Open **Transfers** to record the date, origin and recipient countries, and the
+amounts sent and received. Canada is the default origin. Currency choices use
+current Unicode CLDR data. The rate is the amount received divided by the
+amount sent, rounded half up to two decimals. **Add reason** saves a private
+choice for reuse. Edit or delete entries in transfer history. Transfers are
+manual records and leave income, expenses and account balances unchanged.
+
 ### Income sources
 
 In **Add income** or **Edit income**, choose **+ Add source** to save an
@@ -94,7 +103,7 @@ Linked accounts must be unlinked before deletion.
 1. Use Node 22. From `backend/`, run `npm ci`.
 2. In a fresh Supabase project, run [supabase.sql](backend/sql/supabase.sql)
    in SQL Editor as the database owner. It creates the private `expense_tracker`
-   schema, nine tables, indexes and ten categories. It includes password recovery.
+   schema, eleven tables, indexes and ten categories. It includes password recovery.
    You can rerun it without dropping records. It does not migrate existing data or
    alter pre-existing tables to match new definitions.
 3. Open **Connect** and copy the **Session pooler** URI (port 5432). Use the
@@ -128,6 +137,12 @@ RLS is enabled without browser policies. The database owner can access all
 rows. NestJS scopes account queries and writes to the authenticated user.
 
 ## Upgrading an existing Supabase installation
+
+### Foreign transfers
+
+Run [foreign-transfers.sql](backend/migrations/foreign-transfers.sql) in the
+Supabase SQL Editor and install backend dependencies with `npm ci` before
+starting the updated API. Fresh installations include the tables in the main schema.
 
 ### Income sources
 

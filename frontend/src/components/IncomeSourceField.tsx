@@ -5,11 +5,22 @@ import { currentUser, getRequest, postRequest } from "../utils/api";
 import { Field } from "./ui";
 
 type Source = { id: number; name: string };
-const path = "/incomes/sources";
 
 export function IncomeSourceField({ initial }: { initial?: number | null }) {
+  return <SavedChoice initial={initial} />;
+}
+export function SavedChoice({
+  initial,
+  reason = false,
+}: {
+  initial?: number | null;
+  reason?: boolean;
+}) {
+  const path = reason ? "/transfers/reasons" : "/incomes/sources";
+  const field = reason ? "reasonId" : "sourceId";
+  const noun = reason ? "reason" : "source";
   const client = useQueryClient();
-  const key = ["income-sources", currentUser()];
+  const key = [path, currentUser()];
   const sources = useQuery({
     queryKey: key,
     queryFn: async () => (await getRequest<{ data: Source[] }>(path)).data.data,
@@ -19,24 +30,26 @@ export function IncomeSourceField({ initial }: { initial?: number | null }) {
   return (
     <div className="account-field">
       <div>
-        <label htmlFor="sourceId">Income source (optional)</label>
+        <label htmlFor={field}>
+          {reason ? "Transfer reason" : "Income source"} (optional)
+        </label>
         <button
           type="button"
           className="text-link"
           onClick={() => setAdding(true)}
         >
-          + Add source
+          + Add {noun}
         </button>
       </div>
       <select
-        id="sourceId"
-        name="sourceId"
+        id={field}
+        name={field}
         value={selected}
         onChange={(e) => select(e.target.value)}
       >
         <option value="">Unassigned</option>
         {selected && !sources.data?.some((s) => String(s.id) === selected) && (
-          <option value={selected}>Current source</option>
+          <option value={selected}>Current {noun}</option>
         )}
         {sources.data?.map((s) => (
           <option key={s.id} value={s.id}>
@@ -50,12 +63,14 @@ export function IncomeSourceField({ initial }: { initial?: number | null }) {
           className="text-link"
           onClick={() => sources.refetch()}
         >
-          Retry loading sources
+          Retry loading {noun}s
         </button>
       )}
       {adding &&
         createPortal(
           <SourceDialog
+            path={path}
+            noun={noun}
             close={() => setAdding(false)}
             saved={async (source) => {
               await client.cancelQueries({ queryKey: key });
@@ -76,9 +91,13 @@ export function IncomeSourceField({ initial }: { initial?: number | null }) {
 }
 
 function SourceDialog({
+  path,
+  noun,
   close,
   saved,
 }: {
+  path: string;
+  noun: string;
   close: () => void;
   saved: (source: Source) => Promise<void>;
 }) {
@@ -103,7 +122,9 @@ function SourceDialog({
         if (!save.isPending) close();
       }}
     >
-      <h2 id="source-heading">Add income source</h2>
+      <h2 id="source-heading">
+        {noun === "reason" ? "Add transfer reason" : "Add income source"}
+      </h2>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -115,9 +136,13 @@ function SourceDialog({
         }}
       >
         <Field
-          label="Source name"
+          label={noun === "reason" ? "Reason name" : "Source name"}
           name="name"
-          placeholder="e.g. Salary, freelance or dividends"
+          placeholder={
+            noun === "reason"
+              ? "e.g. Family support or tuition"
+              : "e.g. Salary, freelance or dividends"
+          }
           required
           maxLength={80}
           pattern=".*\S.*"
@@ -133,7 +158,7 @@ function SourceDialog({
             Cancel
           </button>
           <button className="btn" disabled={save.isPending}>
-            {save.isPending ? "Saving…" : "Save source"}
+            {save.isPending ? "Saving…" : "Save " + noun}
           </button>
         </div>
       </form>

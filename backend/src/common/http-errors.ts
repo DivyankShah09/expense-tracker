@@ -20,6 +20,7 @@ export class HttpErrors implements ExceptionFilter {
       if (
         code === '23505' &&
         [
+          'transfer_reason_per_user',
           'income_source_name_per_user',
           'institution_name_per_user',
           'account_name_per_institution',
