@@ -19,9 +19,11 @@ export class HttpErrors implements ExceptionFilter {
       };
       if (
         code === '23505' &&
-        ['institution_name_per_user', 'account_name_per_institution'].includes(
-          constraint,
-        )
+        [
+          'income_source_name_per_user',
+          'institution_name_per_user',
+          'account_name_per_institution',
+        ].includes(constraint)
       ) {
         error = new ConflictException(
           'This name is already in use. Choose a different name.',

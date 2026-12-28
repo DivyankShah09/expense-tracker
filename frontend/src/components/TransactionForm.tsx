@@ -1,3 +1,4 @@
+import { IncomeSourceField } from "./IncomeSourceField";
 import { AccountEditor, AccountOptions } from "./AccountEditor";
 import { useInstitutions } from "../hooks/accounts";
 import { FormEvent, useState } from "react";
@@ -62,8 +63,9 @@ export function TransactionForm({ income = false }: { income?: boolean }) {
     setError("");
     try {
       if (income) {
-        if (id) await edit.mutateAsync({ ...base, id: Number(id) });
-        else await earn.mutateAsync(base);
+        const entry = { ...base, sourceId: Number(get("sourceId")) || null };
+        if (id) await edit.mutateAsync({ ...entry, id: Number(id) });
+        else await earn.mutateAsync(entry);
       } else if (id) await update.mutateAsync({ ...expense, id: Number(id) });
       else if (recurring)
         await repeat.mutateAsync({ ...expense, frequency: get("frequency") });
@@ -147,6 +149,12 @@ export function TransactionForm({ income = false }: { income?: boolean }) {
               </label>
             )}
           </div>
+          {income && (
+            <IncomeSourceField
+              key={id}
+              initial={incomeData.data?.data.sourceId}
+            />
+          )}
           <div className="account-field">
             <div>
               <label htmlFor="account">Financial account (optional)</label>

@@ -14,6 +14,13 @@ Shared forms, transaction rows, dialogs, and theme controls live in `frontend/sr
 
 ## Features
 
+### Income sources
+
+In **Add income** or **Edit income**, choose **+ Add source** to save an
+employer, client or income category. The form selects the new source and
+keeps your draft. Reuse it from the dropdown on future entries, or choose
+**Unassigned** to clear the selection. You can search income history by source.
+
 ### Financial institutions
 
 Open **Accounts** to add a bank or brokerage and its accounts. For example,
@@ -87,7 +94,7 @@ Linked accounts must be unlinked before deletion.
 1. Use Node 22. From `backend/`, run `npm ci`.
 2. In a fresh Supabase project, run [supabase.sql](backend/sql/supabase.sql)
    in SQL Editor as the database owner. It creates the private `expense_tracker`
-   schema, eight tables, indexes and ten categories. It includes password recovery.
+   schema, nine tables, indexes and ten categories. It includes password recovery.
    You can rerun it without dropping records. It does not migrate existing data or
    alter pre-existing tables to match new definitions.
 3. Open **Connect** and copy the **Session pooler** URI (port 5432). Use the
@@ -121,6 +128,12 @@ RLS is enabled without browser policies. The database owner can access all
 rows. NestJS scopes account queries and writes to the authenticated user.
 
 ## Upgrading an existing Supabase installation
+
+### Income sources
+
+Run [income-sources.sql](backend/migrations/income-sources.sql) in the Supabase
+SQL Editor before starting the updated backend. Existing income stays unassigned.
+Fresh installations include this migration in the main schema.
 
 ### Financial institutions
 

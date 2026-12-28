@@ -68,7 +68,7 @@ export const filters = z
     'Invalid date range',
   );
 export type Filters = z.infer<typeof filters>;
-export const income = z
+const transaction = z
   .object({
     title: text(100),
     description: text(500),
@@ -85,7 +85,11 @@ export const income = z
     accountId: z.number().int().positive().max(2147483647).nullish(),
   })
   .strict();
-export const expense = income.extend({ category: text(60) });
+export const sourceInput = z.object({ name: text(80) }).strict();
+export const income = transaction.extend({
+  sourceId: z.number().int().positive().max(2147483647).nullish(),
+});
+export const expense = transaction.extend({ category: text(60) });
 export const recurring = expense.extend({
   frequency: z.enum(['daily', 'weekly', 'bi-weekly', 'tri-weekly', 'monthly']),
 });
@@ -94,6 +98,7 @@ export type Entry = {
   description: string;
   amount: number;
   date: string;
+  sourceId?: number | null;
   category?: string;
   accountId?: number | null;
 };

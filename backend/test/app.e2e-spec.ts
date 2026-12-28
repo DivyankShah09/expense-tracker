@@ -106,6 +106,9 @@ beforeAll(async () => {
       )
     )[0].accountId,
   ).toBeNull();
+  const sourcesSQL = readFileSync('migrations/income-sources.sql', 'utf8');
+  await db.query(sourcesSQL);
+  await db.query(sourcesSQL);
   await db.query(schema);
   expect(
     (
@@ -343,6 +346,48 @@ it('creates an initial expense atomically and rejects unknown categories', async
     .set('Authorization', a)
     .expect(200);
 });
+it('isolates reusable income sources and supports assigning and clearing them', async () => {
+  const path = '/incomes/sources';
+  await api().get(path).expect(401);
+  const add = (name: string) =>
+    api().post(path).set('Authorization', a).send({ name });
+  await add('   ').expect(400);
+  const { id: sourceId } = (await add('  Payroll  ').expect(201)).body.data;
+  await add('payroll').expect(409);
+  expect((await api().get(path).set('Authorization', b)).body.data).toEqual([]);
+  expect((await api().get(path).set('Authorization', a)).body.data).toEqual([
+    { id: sourceId, name: 'Payroll' },
+  ]);
+  await api()
+    .post('/incomes')
+    .set('Authorization', b)
+    .send({ ...income, sourceId })
+    .expect(400);
+  await api()
+    .post('/expenses')
+    .set('Authorization', a)
+    .send({ ...expense, sourceId })
+    .expect(400);
+  const row = (
+    await api()
+      .post('/incomes')
+      .set('Authorization', a)
+      .send({ ...income, sourceId })
+      .expect(201)
+  ).body.data;
+  const url = '/incomes/' + row.id;
+  const read = async () =>
+    (await api().get(url).set('Authorization', a).expect(200)).body.data;
+  expect(await read()).toMatchObject({ sourceId, sourceName: 'Payroll' });
+  await api()
+    .patch(url)
+    .set('Authorization', a)
+    .send({ sourceId: null })
+    .expect(200);
+  expect(await read()).toMatchObject({ sourceId: null, sourceName: null });
+  await api().delete(url).set('Authorization', a).expect(200);
+});
+
 it('groups owner-only accounts and protects linked records', async () => {
   const path = '/institutions';
   await api().get(path).expect(401);

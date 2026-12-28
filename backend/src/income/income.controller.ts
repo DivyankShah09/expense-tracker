@@ -19,6 +19,7 @@ import {
   filters,
   Filters,
   income,
+  sourceInput,
   Entry,
   nonEmpty,
 } from '../common/input';
@@ -34,6 +35,17 @@ export class IncomeController {
     return success(await this.service.list(owner, f));
   }
 
+  @Get('sources')
+  async sources(@CurrentUser() owner: number) {
+    return success(await this.service.sources(owner));
+  }
+  @Post('sources')
+  async addSource(
+    @CurrentUser() owner: number,
+    @Body(validate(sourceInput)) input: { name: string },
+  ) {
+    return success(await this.service.addSource(owner, input.name), 201);
+  }
   @Get(':id')
   async one(@CurrentUser() owner: number, @Param('id', id) key: number) {
     return success(await this.service.one(owner, key));

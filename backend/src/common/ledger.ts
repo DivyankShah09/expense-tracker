@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { Entry, Filters } from './input';
 import { Category } from '../category/entities/category.entity';
 import { Expense } from '../expense/entities/expense.entity';
+import { IncomeSource } from '../income/entities/income-source.entity';
 import { Income } from '../income/entities/income.entity';
 
 export async function categoryFor(repo: Repository<Category>, name: string) {
@@ -18,7 +19,7 @@ export function calendarDate(date: string) {
 
 export class Ledger {
   constructor(
-    private readonly records: Repository<Expense | Income>,
+    protected readonly records: Repository<Expense | Income>,
     private readonly categorized: boolean,
   ) {}
   protected scoped(userId: number, f: Filters = {}) {
@@ -49,6 +50,15 @@ export class Ledger {
       "to_char(entry.date, 'YYYY-MM-DD') AS date",
     ]);
     if (this.categorized) query.addSelect('category.name', 'category');
+    else
+      query
+        .leftJoin(
+          IncomeSource,
+          'source',
+          'source.id = entry.sourceId AND source.userId = entry.userId',
+        )
+        .addSelect('entry.sourceId', 'sourceId')
+        .addSelect('source.name', 'sourceName');
     return query.orderBy('entry.date', 'DESC').addOrderBy('entry.id', 'DESC');
   }
   list(userId: number, f: Filters) {
@@ -62,6 +72,14 @@ export class Ledger {
     return result;
   }
   private async fields(userId: number, input: Partial<Entry>) {
+    if (
+      input.sourceId != null &&
+      !(await this.records.manager.existsBy(IncomeSource, {
+        id: input.sourceId,
+        userId,
+      }))
+    )
+      throw new BadRequestException('Choose one of your income sources.');
     await requireAccount(this.records.manager, userId, input.accountId);
     const { category, date, ...values } = input;
     return {

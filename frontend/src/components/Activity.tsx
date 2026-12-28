@@ -64,7 +64,10 @@ export function Activity({
           <CategoryIcon name={row.category} />
           <div className="row-name">
             <strong>{row.title}</strong>
-            <small>{row.description}</small>
+            <small>
+              {row.sourceName && row.sourceName + " · "}
+              {row.description}
+            </small>
             {row.accountId && (
               <small
                 className="source-account"
@@ -141,7 +144,7 @@ export function History({ income = false }: { income?: boolean }) {
       (!start || r.date >= start) &&
       (!end || r.date <= end) &&
       (!max || r.amount <= Number(max)) &&
-      (r.title + " " + r.description)
+      (r.title + " " + r.description + " " + (r.sourceName || ""))
         .toLowerCase()
         .includes(search.toLowerCase().trim()),
   );
@@ -171,7 +174,11 @@ export function History({ income = false }: { income?: boolean }) {
             <span className="control">
               <Search />
               <input
-                placeholder="Title or description"
+                placeholder={
+                  income
+                    ? "Title, description or source"
+                    : "Title or description"
+                }
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />

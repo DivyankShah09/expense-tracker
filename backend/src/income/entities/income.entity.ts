@@ -26,6 +26,9 @@ export class Income {
   @Column({ type: 'integer', nullable: true })
   accountId: number | null;
 
+  @Column({ type: 'integer', nullable: true })
+  sourceId: number | null;
+
   constructor(income: Partial<Income>) {
     Object.assign(this, income);
   }
