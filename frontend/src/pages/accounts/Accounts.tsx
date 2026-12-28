@@ -90,7 +90,7 @@ export default function Accounts() {
     <>
       <PageTitle
         title="Financial institutions"
-        subtitle="Organize your bank accounts, credit cards and investments."
+        subtitle="Track your account balances and credit card debt."
       >
         <button className="btn" onClick={() => edit({ kind: "institution" })}>
           <Plus />
@@ -148,12 +148,9 @@ export default function Accounts() {
                   <AccountIcon type={a.type} />
                   <div>
                     <strong>{a.name}</strong>
+                    <AccountBalance account={a} />
                     <small>
-                      Opening balance{" "}
-                      {a.openingBalance.toLocaleString("en-CA", {
-                        style: "currency",
-                        currency: "CAD",
-                      })}
+                      Opening balance {cad.format(a.openingBalance)}
                     </small>
                     {a.name.toLowerCase() !== a.type.toLowerCase() && (
                       <small>{a.type}</small>
@@ -186,8 +183,8 @@ export default function Accounts() {
         </div>
       )}
       <p className="note">
-        These are manual labels. Expense Tracker doesn’t connect to your bank or
-        import balances.
+        Balances include the opening balance and all linked income and expenses.
+        Card purchases increase the amount owed.
       </p>
       {editor && (
         <AccountEditor
@@ -209,5 +206,26 @@ export default function Accounts() {
         />
       )}
     </>
+  );
+}
+
+const cad = new Intl.NumberFormat("en-CA", {
+  style: "currency",
+  currency: "CAD",
+});
+function AccountBalance({ account }: { account: Account }) {
+  const card = account.type === "Credit card";
+  const label = card
+    ? account.balance < 0
+      ? "Credit balance"
+      : "Amount owed"
+    : "Current balance";
+  return (
+    <div className="bank-balance">
+      {label}{" "}
+      <strong>
+        {cad.format(card ? Math.abs(account.balance) : account.balance)}
+      </strong>
+    </div>
   );
 }

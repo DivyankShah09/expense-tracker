@@ -596,6 +596,61 @@ it('groups owner-only accounts and protects linked records', async () => {
       (x) => x.id === accountId,
     ).openingBalance;
   expect(await balance()).toBe(1234.56);
+  const savings = mine[0].accounts.find((x) => x.type === 'Savings').id;
+  const card = mine[0].accounts.find((x) => x.type === 'Credit card').id;
+  const check = async (daily: number, saved: number, owed: number) => {
+    const accounts = (await api().get(path).set('Authorization', a).expect(200))
+      .body.data[0].accounts;
+    expect(
+      [accountId, savings, card].map(
+        (id) => accounts.find((x) => x.id === id).balance,
+      ),
+    ).toEqual([daily, saved, owed]);
+  };
+  await check(1234.56, 0, 45.67);
+  const purchase = (
+    await api()
+      .post('/expenses')
+      .set('Authorization', a)
+      .send({ ...expense, accountId })
+      .expect(201)
+  ).body.data.id;
+  await check(1212.21, 0, 45.67);
+  const deposit = (
+    await api()
+      .post('/incomes')
+      .set('Authorization', a)
+      .send({ ...income, amount: 100, accountId: savings })
+      .expect(201)
+  ).body.data.id;
+  await check(1212.21, 100, 45.67);
+  await api()
+    .patch('/expenses/' + purchase)
+    .set('Authorization', a)
+    .send({ accountId: savings, amount: 10.01 })
+    .expect(200);
+  await check(1234.56, 89.99, 45.67);
+  await api()
+    .patch('/expenses/' + purchase)
+    .set('Authorization', a)
+    .send({ accountId: card })
+    .expect(200);
+  await check(1234.56, 100, 55.68);
+  await api()
+    .patch('/incomes/' + deposit)
+    .set('Authorization', a)
+    .send({ accountId: card })
+    .expect(200);
+  await check(1234.56, 0, -44.32);
+  await api()
+    .delete('/incomes/' + deposit)
+    .set('Authorization', a)
+    .expect(200);
+  await api()
+    .delete('/expenses/' + purchase)
+    .set('Authorization', a)
+    .expect(200);
+  await check(1234.56, 0, 45.67);
   await api()
     .patch(accountUrl)
     .set('Authorization', a)
@@ -673,6 +728,7 @@ it('groups owner-only accounts and protects linked records', async () => {
     accountId,
     accountId,
   ]);
+  await check(-44.7, 0, 45.67);
   const unused =
     path + '/accounts/' + mine[0].accounts.find((x) => x.type === 'Savings').id;
   await api().delete(unused).set('Authorization', a).expect(200);

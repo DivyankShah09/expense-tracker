@@ -4,15 +4,33 @@ const banks: Institution[] = [
     id: 1,
     name: "Maple Bank",
     accounts: [
-      { openingBalance: 0, id: 10, type: "Chequing", name: "Chequing" },
-      { openingBalance: 0, id: 11, type: "Credit card", name: "Visa" },
+      {
+        balance: 0,
+        openingBalance: 0,
+        id: 10,
+        type: "Chequing",
+        name: "Chequing",
+      },
+      {
+        balance: 0,
+        openingBalance: 0,
+        id: 11,
+        type: "Credit card",
+        name: "Visa",
+      },
     ],
   },
   {
     id: 2,
     name: "Wealthsimple",
     accounts: [
-      { openingBalance: 0, id: 20, type: "TFSA", name: "Investments" },
+      {
+        balance: 0,
+        openingBalance: 0,
+        id: 20,
+        type: "TFSA",
+        name: "Investments",
+      },
     ],
   },
 ];

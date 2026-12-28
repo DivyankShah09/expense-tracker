@@ -92,6 +92,10 @@ dialog.fx-modal {
   max-width: 100%;
   overflow: auto;
 }
+.fx-layout .fx-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
 .fx-history table {
   border-collapse: collapse;
   width: 100%;
@@ -128,8 +132,8 @@ dialog.fx-modal {
   border-radius: 10px;
   padding: 5px 9px;
 }
-.fx-history td:nth-child(n + 5),
-.fx-history th:nth-child(n + 5) {
+.fx-history td:nth-child(n + 6),
+.fx-history th:nth-child(n + 6) {
   text-align: right;
 }
 .fx-history tr:hover {
@@ -165,28 +169,29 @@ dialog.fx-modal {
     padding: 10px 0;
   }
   .fx-history td,
-  .fx-history td:nth-child(n + 5) {
+  .fx-history td:nth-child(n + 6) {
     border: 0;
     padding: 6px 0;
     white-space: normal;
     overflow-wrap: anywhere;
     text-align: left;
   }
-  .fx-history td:nth-child(even) {
+  .fx-history td:nth-child(2),
+  .fx-history td:nth-child(odd):not(:first-child):not(.fx-institution) {
     text-align: right;
   }
-  .fx-history td:nth-child(5):before,
   .fx-history td:nth-child(6):before,
-  .fx-history td:nth-child(7):before {
+  .fx-history td:nth-child(7):before,
+  .fx-history td:nth-child(8):before {
     display: block;
     font-size: 12px;
     color: var(--muted);
     content: "Sent";
   }
-  .fx-history td:nth-child(6):before {
+  .fx-history td:nth-child(7):before {
     content: "Received";
   }
-  .fx-history td:nth-child(7):before {
+  .fx-history td:nth-child(8):before {
     content: "Rate";
   }
 }
@@ -203,11 +208,55 @@ dialog.fx-modal {
   background: var(--reason);
 }
 
-.fx-history .fx-source {
-  display: block;
-  margin: 4px 0 0;
-  font-size: 12px;
-  max-width: 180px;
+.fx-history td.fx-institution {
   white-space: normal;
   overflow-wrap: anywhere;
+  min-width: 110px;
+  max-width: 200px;
+}
+.fx-pages,
+.fx-pages label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fx-pages {
+  margin-top: 18px;
+  font-size: 14px;
+  justify-content: center;
+}
+.fx-pages span {
+  margin-right: auto;
+  color: var(--muted);
+}
+.fx-pages select {
+  width: auto;
+  height: 38px;
+}
+.fx-pages .btn {
+  padding: 8px 12px;
+}
+@media (max-width: 560px) {
+  .fx-history td.fx-institution {
+    grid-column: 1/-1;
+    max-width: none;
+  }
+  .fx-institution::before {
+    content: "Institution · ";
+    color: var(--muted);
+  }
+  .fx-pages span {
+    width: 100%;
+    text-align: center;
+  }
+  .fx-pages,
+  .fx-pages label {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .fx-pages .btn {
+    padding: 6px 9px;
+    font-size: 13px;
+  }
 }

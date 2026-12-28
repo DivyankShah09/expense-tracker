@@ -41,6 +41,13 @@ Each account can have an opening balance in CAD. Leave it blank for zero or
 enter a negative amount for outstanding debt. Opening balances are displayed
 separately and do not create transactions or change income and expense reports.
 
+Accounts show the opening balance plus all linked income minus all linked
+expenses. Credit cards show the amount owed, so charges increase it and
+income reduces it. A negative opening balance represents debt. Use the
+balance before the first linked transaction to avoid double counting.
+Edits, deletions and reassignments update balances automatically. Only posted
+recurring expenses count. Unassigned records and foreign transfers are excluded.
+
 Choose an account when entering income or expenses, or use **Add account**
 without leaving the draft. Recurring expenses carry the account forward.
 Filter the dashboard and history by institution, account or unassigned entries.

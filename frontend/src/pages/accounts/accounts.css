@@ -116,3 +116,14 @@ dialog h2 {
     max-width: calc(100vw - 35px);
   }
 }
+
+.bank-balance {
+  font-size: 14px;
+  margin: 5px 0;
+  color: var(--ink);
+}
+.bank-balance strong {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  color: var(--green);
+}

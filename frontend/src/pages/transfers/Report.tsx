@@ -8,12 +8,12 @@ import { Empty } from "../../components/ui";
 export const columns = {
   date: "Date",
   reason: "Reason",
+  institutionName: "Institution",
   originCountry: "Origin",
   recipientCountry: "Destination",
   originAmount: "Sent",
   recipientAmount: "Received",
   rate: "Rate",
-  institutionName: "Institution",
   originCurrency: "Sent currency",
   recipientCurrency: "Received currency",
 };
@@ -90,19 +90,29 @@ export function Report({
   edit: (row: Transfer) => void;
   remove: (row: Transfer) => void;
 }) {
-  const [filters, set] = useState<Filters>({}),
+  const [requested, go] = useState(1);
+  const [filters, setFilters] = useState<Filters>({}),
     [open, toggle] = useState(false),
     [key, sort] = useState<Key>("date"),
     [dir, direction] = useState(-1);
+  const set = (next: Filters) => {
+    go(1);
+    setFilters(next);
+  };
   const field = (k: string) => ({
     value: filters[k] || "",
     onChange: (e: { target: { value: string } }) =>
       set({ ...filters, [k]: e.target.value }),
   });
   const visible = filtered(rows, filters, key, dir, name);
+  const size = 10;
+  const pages = Math.max(1, Math.ceil(visible.length / size));
+  const page = Math.min(requested, pages);
+  const start = (page - 1) * size;
   const count = Object.values(filters).filter(Boolean).length;
   const keys = Object.keys(columns) as Key[];
   const pick = (k: Key) => {
+    go(1);
     sort(k);
     direction(k === key ? -dir : k === "date" ? -1 : 1);
   };
@@ -158,7 +168,13 @@ export function Report({
           {select("recipientCountry")}
           <label>
             Sort by
-            <select value={key} onChange={(e) => sort(e.target.value as Key)}>
+            <select
+              value={key}
+              onChange={(e) => {
+                go(1);
+                sort(e.target.value as Key);
+              }}
+            >
               {keys.map((k) => (
                 <option key={k} value={k}>
                   {columns[k]}
@@ -166,7 +182,13 @@ export function Report({
               ))}
             </select>
           </label>
-          <button className="btn outline" onClick={() => direction(-dir)}>
+          <button
+            className="btn outline"
+            onClick={() => {
+              go(1);
+              direction(-dir);
+            }}
+          >
             <ArrowUpDown />
             {dir === 1 ? "Ascending" : "Descending"}
           </button>
@@ -209,7 +231,7 @@ export function Report({
             <table>
               <thead>
                 <tr>
-                  {keys.slice(0, 7).map((k) => (
+                  {keys.slice(0, 8).map((k) => (
                     <th
                       key={k}
                       aria-sort={
@@ -230,7 +252,7 @@ export function Report({
                 </tr>
               </thead>
               <tbody>
-                {visible.map((t) => (
+                {visible.slice(start, start + size).map((t) => (
                   <tr key={t.id} className="fx-row">
                     <td>{t.date}</td>
                     <td>
@@ -244,11 +266,9 @@ export function Report({
                       >
                         {t.reason || "Unassigned"}
                       </span>
-                      {t.institutionName && (
-                        <small className="fx-source">
-                          Institution · {t.institutionName}
-                        </small>
-                      )}
+                    </td>
+                    <td className="fx-institution">
+                      {t.institutionName || "Unassigned"}
                     </td>
                     <td>{name(t.originCountry)}</td>
                     <td>{name(t.recipientCountry)}</td>
@@ -280,6 +300,41 @@ export function Report({
               </tbody>
             </table>
           </div>
+        )}
+        {pages > 1 && (
+          <nav className="fx-pages" aria-label="Transfer history pages">
+            <span aria-live="polite">
+              {start + 1}–{Math.min(start + size, visible.length)} of{" "}
+              {visible.length}
+            </span>
+            <button
+              className="btn outline"
+              disabled={page === 1}
+              onClick={() => go(page - 1)}
+            >
+              Previous
+            </button>
+            <label>
+              Page{" "}
+              <select
+                aria-label="Page number"
+                value={page}
+                onChange={(e) => go(Number(e.target.value))}
+              >
+                {Array.from({ length: pages }, (_, i) => (
+                  <option key={i}>{i + 1}</option>
+                ))}
+              </select>{" "}
+              of {pages}
+            </label>
+            <button
+              className="btn outline"
+              disabled={page === pages}
+              onClick={() => go(page + 1)}
+            >
+              Next
+            </button>
+          </nav>
         )}
       </section>
     </>
