@@ -5,7 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { readFileSync } from 'node:fs';
-import * as request from 'supertest';
+import request from 'supertest';
 import { AuthModule } from '../src/auth/auth.module';
 import { RecoveryMail } from '../src/auth/recovery-mail';
 import { IncomeModule } from '../src/income/income.module';

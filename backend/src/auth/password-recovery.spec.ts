@@ -8,7 +8,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { Test } from '@nestjs/testing';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import * as request from 'supertest';
+import request from 'supertest';
 import {
   BadRequestException,
   ServiceUnavailableException,
