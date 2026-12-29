@@ -5,15 +5,7 @@ import { FormEvent, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import { ArrowDownLeft, ArrowUpRight, Repeat2 } from "lucide-react";
-import { useGetExpenseById } from "../hooks/expense/getExpenseHook";
-import { useGetIncomeById } from "../hooks/income/getIncomeHook";
-import {
-  useAddExpense,
-  useAddRecurringExpense,
-} from "../hooks/expense/addExpenseHook";
-import { useAddIncome } from "../hooks/income/addIncomeHook";
-import { useUpdateExpenseById } from "../hooks/expense/updateExpenseHook";
-import { useUpdateIncomeById } from "../hooks/income/updateIncomeHook";
+import { useTransaction, useSaveTransaction } from "../hooks/transactions";
 import { ExpenseCategoryEnum } from "../enums/expenseCategoryEnum";
 import { ExpenseFrequencyEnum } from "../enums/expenseFrequencyEnum";
 import { Back, Field, labelOf, Loading, Empty, today } from "./ui";
@@ -23,22 +15,17 @@ export function TransactionForm({ income = false }: { income?: boolean }) {
   const banks = useInstitutions();
   const [adding, setAdding] = useState(false);
   const [picked, pick] = useState<string>();
-  const expenseData = useGetExpenseById(id, !!id && !income),
-    incomeData = useGetIncomeById(id, !!id && income);
-  const query = income ? incomeData : expenseData;
+  const kind = income ? "incomes" : "expenses";
+  const query = useTransaction(kind, id);
   const navigate = useNavigate();
-  const add = useAddExpense(),
-    earn = useAddIncome(),
-    repeat = useAddRecurringExpense(),
-    update = useUpdateExpenseById(),
-    edit = useUpdateIncomeById();
+  const save = useSaveTransaction(kind, id);
   const [recurring, setRecurring] = useState(false);
   const [error, setError] = useState("");
-  const busy = [add, earn, repeat, update, edit].some((m) => m.isPending);
+  const busy = save.isPending;
   const type = income ? "income" : "expense",
     title = (id ? "Edit " : "Add ") + type;
   const back = income ? "/list-all-incomes" : "/list-all-expenses";
-  const data = query.data?.data;
+  const data = query.data;
   const selected = picked ?? String(data?.accountId ?? "");
   if (id && query.isLoading) return <Loading />;
   if (id && !data)
@@ -59,17 +46,16 @@ export function TransactionForm({ income = false }: { income?: boolean }) {
       date: get("date"),
       accountId: selected ? Number(selected) : null,
     };
-    const expense = { ...base, category: get("category") };
+    const fields = income
+      ? { ...base, sourceId: Number(get("sourceId")) || null }
+      : {
+          ...base,
+          category: get("category"),
+          ...(!id && recurring ? { frequency: get("frequency") } : {}),
+        };
     setError("");
     try {
-      if (income) {
-        const entry = { ...base, sourceId: Number(get("sourceId")) || null };
-        if (id) await edit.mutateAsync({ ...entry, id: Number(id) });
-        else await earn.mutateAsync(entry);
-      } else if (id) await update.mutateAsync({ ...expense, id: Number(id) });
-      else if (recurring)
-        await repeat.mutateAsync({ ...expense, frequency: get("frequency") });
-      else await add.mutateAsync(expense);
+      await save.mutateAsync(fields);
       toast.success(
         recurring
           ? "Recurring expense scheduled"
@@ -134,7 +120,7 @@ export function TransactionForm({ income = false }: { income?: boolean }) {
                 Category
                 <select
                   name="category"
-                  defaultValue={expenseData.data?.data.category || ""}
+                  defaultValue={data && "category" in data ? data.category : ""}
                   required
                 >
                   <option value="" disabled>
@@ -152,7 +138,7 @@ export function TransactionForm({ income = false }: { income?: boolean }) {
           {income && (
             <IncomeSourceField
               key={id}
-              initial={incomeData.data?.data.sourceId}
+              initial={data && "sourceId" in data ? data.sourceId : undefined}
             />
           )}
           <div className="account-field">

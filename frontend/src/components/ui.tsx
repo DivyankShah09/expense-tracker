@@ -231,6 +231,12 @@ export function CategoryIcon({ name }: { name?: string }) {
 }
 export const labelOf = (value: string) =>
   value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const compactDollars = new Intl.NumberFormat("en-CA", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+export const compactMoneyFromCents = (cents: number) =>
+  "$" + compactDollars.format(cents / 100);
 const dollars = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,

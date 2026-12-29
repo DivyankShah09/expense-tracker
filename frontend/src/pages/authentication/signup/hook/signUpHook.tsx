@@ -2,7 +2,6 @@ import { useMutation } from "@tanstack/react-query";
 import { postRequest } from "../../../../utils/api";
 import { ApiSuccessResponse } from "../../../../model/api-success-response";
 import { ApiEndpoints } from "../../../../utils/api-endpoints";
-import { ReactQueryNames } from "../../../../utils/react-query-names";
 
 interface SignUpRequest {
   name: string;
@@ -30,6 +29,5 @@ export const useSignUp = () => {
   return useMutation({
     gcTime: 0,
     mutationFn: callSignUpApi,
-    mutationKey: [ReactQueryNames.SIGNUP],
   });
 };

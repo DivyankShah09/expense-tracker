@@ -18,6 +18,7 @@ import {
   CurrentUser,
   day,
   id,
+  recordId,
   sourceInput,
   success,
   validate,
@@ -72,14 +73,8 @@ const input = z
     recipientCurrency: currency,
     originAmount: amount,
     recipientAmount: amount,
-    institutionId: z.number().int().positive().max(2147483647),
-    reasonId: z
-      .number()
-      .int()
-      .positive()
-      .max(2147483647)
-      .nullable()
-      .default(null),
+    institutionId: recordId,
+    reasonId: recordId.nullable().default(null),
   })
   .strict()
   .superRefine((v, ctx) => {
@@ -132,13 +127,20 @@ class TransfersController {
   @Get() async list(@CurrentUser() owner: number) {
     return success(
       await this.db.query(
-        `SELECT t.id,to_char(t.date,'YYYY-MM-DD') AS date,t."originCountry",t."recipientCountry",t."originCurrency",t."recipientCurrency",
- trim_scale(t."originAmount")::text AS "originAmount",trim_scale(t."recipientAmount")::text AS "recipientAmount",
- (div(t."recipientAmount"*200+t."originAmount",2*t."originAmount")/100)::numeric(22,2)::text AS rate,
- t."reasonId",r.name AS reason,t."institutionId",s.name AS "institutionName"
- FROM expense_tracker.foreign_transfer t LEFT JOIN expense_tracker.transfer_reason r ON r.id=t."reasonId" AND r."userId"=t."userId"
- LEFT JOIN expense_tracker.institution s ON s.id=t."institutionId" AND s."userId"=t."userId"
- WHERE t."userId"=$1 ORDER BY t.date DESC,t.id DESC`,
+        `SELECT t.id, to_char(t.date, 'YYYY-MM-DD') AS date,
+                t."originCountry", t."recipientCountry", t."originCurrency", t."recipientCurrency",
+                trim_scale(t."originAmount")::text AS "originAmount",
+                trim_scale(t."recipientAmount")::text AS "recipientAmount",
+                -- Round half up in cents before division can lose precision.
+                (div(t."recipientAmount" * 200 + t."originAmount", 2 * t."originAmount") / 100)::numeric(22,2)::text AS rate,
+                t."reasonId", r.name AS reason, t."institutionId", s.name AS "institutionName"
+         FROM expense_tracker.foreign_transfer t
+         LEFT JOIN expense_tracker.transfer_reason r
+           ON r.id = t."reasonId" AND r."userId" = t."userId"
+         LEFT JOIN expense_tracker.institution s
+           ON s.id = t."institutionId" AND s."userId" = t."userId"
+         WHERE t."userId" = $1
+         ORDER BY t.date DESC, t.id DESC`,
         [owner],
       ),
     );
@@ -157,24 +159,18 @@ class TransfersController {
     return this.save(owner, body, key);
   }
   private async save(owner: number, v: Transfer, key?: number) {
-    if (
-      v.reasonId &&
-      !(
-        await this.db.query(
-          'SELECT 1 FROM expense_tracker.transfer_reason WHERE "userId"=$1 AND id=$2',
-          [owner, v.reasonId],
-        )
-      ).length
-    )
+    const [owned] = await this.db.query(
+      `SELECT EXISTS (
+         SELECT 1 FROM expense_tracker.institution WHERE "userId" = $1 AND id = $2
+       ) AS institution,
+       EXISTS (
+         SELECT 1 FROM expense_tracker.transfer_reason WHERE "userId" = $1 AND id = $3
+       ) AS reason`,
+      [owner, v.institutionId, v.reasonId],
+    );
+    if (v.reasonId && !owned.reason)
       throw new BadRequestException('Choose one of your transfer reasons');
-    if (
-      !(
-        await this.db.query(
-          'SELECT 1 FROM expense_tracker.institution WHERE "userId"=$1 AND id=$2',
-          [owner, v.institutionId],
-        )
-      ).length
-    )
+    if (!owned.institution)
       throw new BadRequestException(
         'Choose one of your financial institutions',
       );
@@ -190,31 +186,39 @@ class TransfersController {
       v.reasonId,
       v.institutionId,
     ];
-    const fields =
-      'date,"originCountry","recipientCountry","originCurrency","recipientCurrency","originAmount","recipientAmount","reasonId"';
-    const values = '$2,$3,$4,$5,$6,$7,$8,$9';
-    const [row] = key
-      ? await this.db.query(
-          `WITH changed AS (UPDATE expense_tracker.foreign_transfer SET (${fields},"institutionId")=(${values},$10) WHERE "userId"=$1 AND id=$11 RETURNING id) SELECT id FROM changed`,
-          [...args, key],
-        )
-      : await this.db.query(
-          `INSERT INTO expense_tracker.foreign_transfer ("userId",${fields},"institutionId") VALUES ($1,${values},$10) RETURNING id`,
-          args,
-        );
-    if (!row) throw new NotFoundException('Transfer not found');
-    return success(row, key ? 200 : 201);
+    if (key) {
+      const [, affected] = await this.db.query(
+        `UPDATE expense_tracker.foreign_transfer
+         SET date = $2, "originCountry" = $3, "recipientCountry" = $4,
+             "originCurrency" = $5, "recipientCurrency" = $6,
+             "originAmount" = $7, "recipientAmount" = $8,
+             "reasonId" = $9, "institutionId" = $10
+         WHERE "userId" = $1 AND id = $11`,
+        [...args, key],
+      );
+      if (!affected) throw new NotFoundException('Transfer not found');
+      return success({ id: key });
+    }
+    const [row] = await this.db.query(
+      `INSERT INTO expense_tracker.foreign_transfer
+         ("userId", date, "originCountry", "recipientCountry", "originCurrency",
+          "recipientCurrency", "originAmount", "recipientAmount", "reasonId", "institutionId")
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       RETURNING id`,
+      args,
+    );
+    return success(row, 201);
   }
   @Delete(':id') async remove(
     @CurrentUser() owner: number,
     @Param('id', id) key: number,
   ) {
-    const [row] = await this.db.query(
-      'WITH removed AS (DELETE FROM expense_tracker.foreign_transfer WHERE "userId"=$1 AND id=$2 RETURNING id) SELECT id FROM removed',
+    const [, affected] = await this.db.query(
+      'DELETE FROM expense_tracker.foreign_transfer WHERE "userId" = $1 AND id = $2',
       [owner, key],
     );
-    if (!row) throw new NotFoundException('Transfer not found');
-    return success(row);
+    if (!affected) throw new NotFoundException('Transfer not found');
+    return success({ id: key });
   }
 }
 @Module({ controllers: [TransfersController] })

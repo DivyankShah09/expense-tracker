@@ -12,7 +12,7 @@ import {
 } from "recharts";
 import type { Institution } from "../../hooks/accounts";
 import type { Expense } from "../../interfaces/Expense";
-import { money } from "../../components/ui";
+import { compactMoneyFromCents, money } from "../../components/ui";
 import { summarize, spendingByMonth } from "./balances";
 import "./balances.css";
 
@@ -24,10 +24,6 @@ type Props = {
   start: string;
   end: string;
 };
-const compact = new Intl.NumberFormat("en-CA", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
 const axis = {
   tickLine: false,
   axisLine: false,
@@ -144,7 +140,7 @@ export function BalanceOverview({
                 <YAxis
                   {...axis}
                   width={50}
-                  tickFormatter={(v) => "$" + compact.format(v / 100)}
+                  tickFormatter={compactMoneyFromCents}
                 />
                 <Tooltip
                   cursor={{ fill: "var(--soft)" }}
