@@ -1,5 +1,7 @@
+import { AccountTransfers } from "./AccountTransfers";
 import { useState } from "react";
 import {
+  ArrowLeftRight,
   Landmark,
   Plus,
   Pencil,
@@ -73,6 +75,10 @@ function Tools({
 }
 export default function Accounts() {
   const banks = useInstitutions();
+  const [adding, setAdding] = useState<"transfer" | number>();
+  const hasFundingAccount = banks.data?.some((b) =>
+    b.accounts.some((a) => a.type !== "Credit card"),
+  );
   const [editor, edit] = useState<EditorTarget>();
   const [selected, select] = useState<{ name: string; url: string }>();
   const remove = useMutation({
@@ -92,6 +98,14 @@ export default function Accounts() {
         title="Financial institutions"
         subtitle="Track your account balances and credit card debt."
       >
+        <button
+          className="btn outline"
+          disabled={!hasFundingAccount}
+          onClick={() => setAdding("transfer")}
+        >
+          <ArrowLeftRight />
+          Record transfer
+        </button>
         <button className="btn" onClick={() => edit({ kind: "institution" })}>
           <Plus />
           Add institution
@@ -150,11 +164,30 @@ export default function Accounts() {
                     <strong>{a.name}</strong>
                     <AccountBalance account={a} />
                     <small>
-                      Opening balance {cad.format(a.openingBalance)}
+                      {a.type === "Credit card"
+                        ? (a.openingBalance > 0
+                            ? "Opening overpayment "
+                            : "Opening debt ") +
+                          cad.format(Math.abs(a.openingBalance))
+                        : "Opening balance " + cad.format(a.openingBalance)}
                     </small>
                     {a.name.toLowerCase() !== a.type.toLowerCase() && (
                       <small>{a.type}</small>
                     )}
+                    {a.type === "Credit card" &&
+                      (hasFundingAccount ? (
+                        <button
+                          type="button"
+                          className="btn pay-card"
+                          onClick={() => setAdding(a.id)}
+                        >
+                          Pay credit card
+                        </button>
+                      ) : (
+                        <small>
+                          Add a non-card account to record a payment.
+                        </small>
+                      ))}
                   </div>
                   <Tools
                     name={a.name}
@@ -183,9 +216,16 @@ export default function Accounts() {
         </div>
       )}
       <p className="note">
-        Balances include the opening balance and all linked income and expenses.
-        Card purchases increase the amount owed.
+        Balances include the opening balance and linked income, expenses and
+        account transfers. Card purchases increase the amount owed.
       </p>
+      {banks.data?.some((b) => b.accounts.length) && (
+        <AccountTransfers
+          banks={banks.data}
+          adding={adding}
+          close={() => setAdding(undefined)}
+        />
+      )}
       {editor && (
         <AccountEditor
           target={editor}
@@ -199,7 +239,7 @@ export default function Accounts() {
       {selected && (
         <Confirm
           title={"Remove " + selected.name + "?"}
-          detail="Only empty institutions and accounts without transactions or recurring expenses can be removed."
+          detail="Only empty institutions and accounts without transactions, transfers or recurring expenses can be removed."
           onClose={() => select(undefined)}
           busy={remove.isPending}
           onConfirm={() => remove.mutate(selected.url)}
@@ -217,7 +257,7 @@ function AccountBalance({ account }: { account: Account }) {
   const card = account.type === "Credit card";
   const label = card
     ? account.balance < 0
-      ? "Credit balance"
+      ? "Overpayment"
       : "Amount owed"
     : "Current balance";
   return (

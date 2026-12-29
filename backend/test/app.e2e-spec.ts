@@ -144,6 +144,7 @@ beforeAll(async () => {
       'SELECT "currentBalance" FROM expense_tracker.financial_account WHERE id=1',
     ),
   ).toEqual([{ currentBalance: '45.10' }]);
+  await db.query(readFileSync('migrations/account-transfers.sql', 'utf8'));
   await db.query(schema);
   expect(
     (
@@ -777,6 +778,138 @@ it('groups owner-only accounts and protects linked records', async () => {
   const unused =
     path + '/accounts/' + mine[0].accounts.find((x) => x.type === 'Savings').id;
   await api().delete(unused).set('Authorization', a).expect(200);
+});
+it('posts account transfers atomically, enforces ownership and reverses corrections', async () => {
+  const path = '/account-transfers';
+  await api().get(path).expect(401);
+  const create = async (
+    token: string,
+    name: string,
+    type: string,
+    openingBalance: number,
+  ) =>
+    (
+      await api()
+        .post('/institutions')
+        .set('Authorization', token)
+        .send({ name, account: { name, type, openingBalance } })
+        .expect(201)
+    ).body.data.account.id;
+  const bank = await create(a, 'Bank A', 'Chequing', 1000);
+  const card = await create(a, 'Bank B', 'Credit card', -500);
+  const savings = await create(a, 'Bank C', 'Savings', 0);
+  const other = await create(b, 'Private', 'Savings', 0);
+  const post = (body: object) =>
+    api().post(path).set('Authorization', a).send(body);
+  const list = async (url: string, token = a) =>
+    (await api().get(url).set('Authorization', token).expect(200)).body.data;
+  const balances = async (x: number, y: number) => {
+    const rows = (await list('/institutions')).flatMap((i) => i.accounts);
+    expect(
+      [bank, card].map((id) => rows.find((r) => r.id === id).balance),
+    ).toEqual([x, y]);
+  };
+  const before = await Promise.all(
+    ['/incomes', '/expenses'].map((p) => list(p)),
+  );
+  const base = { date: '2026-01-02', amount: 100.25 };
+  const move = {
+    ...base,
+    kind: 'payment',
+    fromAccountId: bank,
+    toAccountId: card,
+  };
+  for (const invalid of [
+    { kind: 'internal' },
+    { toAccountId: savings },
+    { kind: 'internal', fromAccountId: card, toAccountId: bank },
+    { kind: 'sent', party: 'Taylor', fromAccountId: card, toAccountId: null },
+    { kind: 'received', party: 'Taylor', fromAccountId: null },
+    { kind: 'atm', fromAccountId: null },
+    { toAccountId: other },
+    { fromAccountId: other },
+    { toAccountId: bank },
+    { fromAccountId: null },
+    { amount: 0 },
+    { amount: -1 },
+    { amount: 1.003 },
+    { userId: 1 },
+    { party: 'Extra' },
+    { kind: 'sent', toAccountId: null },
+    { kind: 'received', fromAccountId: null },
+    { kind: 'atm' },
+  ])
+    await post({ ...move, ...invalid }).expect(400);
+  await balances(1000, 500);
+  const url = path + '/' + (await post(move).expect(201)).body.data.id;
+  await balances(899.75, 399.75);
+  expect((await list(path))[0].kind).toBe('payment');
+  await api()
+    .patch(url)
+    .set('Authorization', a)
+    .send({ ...move, kind: 'internal' })
+    .expect(400);
+  expect(await list(path, b)).toEqual([]);
+  await api()
+    .patch(url)
+    .set('Authorization', b)
+    .send({ ...base, kind: 'atm', toAccountId: other })
+    .expect(404);
+  await api().delete(url).set('Authorization', b).expect(404);
+  await api()
+    .delete('/institutions/accounts/' + bank)
+    .set('Authorization', a)
+    .expect(409);
+  await api()
+    .patch(url)
+    .set('Authorization', a)
+    .send({ ...base, kind: 'received', party: 'Alex', toAccountId: bank })
+    .expect(200);
+  await balances(1100.25, 500);
+  expect((await list(path))[0]).toMatchObject({
+    fromAccountId: null,
+    toAccountId: bank,
+    party: 'Alex',
+    kind: 'received',
+  });
+  const sent = await post({
+    ...base,
+    kind: 'sent',
+    fromAccountId: bank,
+    party: 'Taylor',
+  }).expect(201);
+  await balances(1000, 500);
+  const atm = await post({ ...base, kind: 'atm', toAccountId: bank }).expect(
+    201,
+  );
+  await balances(1100.25, 500);
+  await db.query(readFileSync('migrations/account-balances.sql', 'utf8'));
+  await balances(1100.25, 500);
+  for (const endpoint of [
+    url,
+    path + '/' + sent.body.data.id,
+    path + '/' + atm.body.data.id,
+  ])
+    await api().delete(endpoint).set('Authorization', a).expect(200);
+  await balances(1000, 500);
+  const tx = await Promise.all([
+    post({ ...move, kind: 'internal', toAccountId: savings }).expect(201),
+    post({
+      ...move,
+      kind: 'internal',
+      fromAccountId: savings,
+      toAccountId: bank,
+    }).expect(201),
+  ]);
+  await balances(1000, 500);
+  for (const r of tx)
+    await api()
+      .delete(path + '/' + r.body.data.id)
+      .set('Authorization', a)
+      .expect(200);
+  expect(
+    await Promise.all(['/incomes', '/expenses'].map((p) => list(p))),
+  ).toEqual(before);
 });
 it('rotates the cookie once, denies cross-origin refresh, and revokes access on logout', async () => {
   const old = cookie(second);

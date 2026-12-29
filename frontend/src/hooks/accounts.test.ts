@@ -1,4 +1,9 @@
-import { accountMatcher, accountNames, Institution } from "./accounts";
+import {
+  convertOpeningBalance,
+  accountMatcher,
+  accountNames,
+  Institution,
+} from "./accounts";
 const banks: Institution[] = [
   {
     id: 1,
@@ -47,4 +52,12 @@ test("filters by institution, account and unassigned transactions", () => {
   expect(ids.filter(accountMatcher(banks, "bank:1"))).toEqual([10, 11]);
   expect(ids.filter(accountMatcher(banks, "20"))).toEqual([20]);
   expect(ids.filter(accountMatcher(banks, "none"))).toEqual([null, undefined]);
+});
+
+test("card opening debt round-trips through the signed ledger", () => {
+  const stored = convertOpeningBalance("Credit card", 571.71);
+  expect(stored).toBe(-571.71);
+  expect(convertOpeningBalance("Credit card", stored)).toBe(571.71);
+  expect(convertOpeningBalance("Credit card", -20)).toBe(20);
+  expect(convertOpeningBalance("Chequing", 571.71)).toBe(571.71);
 });

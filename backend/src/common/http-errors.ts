@@ -30,15 +30,20 @@ export class HttpErrors implements ExceptionFilter {
           'This name is already in use. Choose a different name.',
         );
       }
+      const linkedAccount = [
+        'owned_account',
+        'transfer_from_account',
+        'transfer_to_account',
+      ].includes(constraint);
       if (
         code === '23503' &&
-        (constraint === 'owned_account' ||
+        (linkedAccount ||
           table === 'financial_account' ||
           constraint === 'transfer_owned_institution')
       ) {
         error = new ConflictException(
-          constraint === 'owned_account'
-            ? 'Account unavailable or still linked to transactions or schedules.'
+          linkedAccount
+            ? 'Account unavailable or still linked to transactions, schedules or transfers.'
             : 'Institution unavailable or still linked to accounts or transfers.',
         );
       }
