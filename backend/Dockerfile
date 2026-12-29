@@ -1,6 +1,6 @@
-FROM node:22.9.0-alpine
+FROM node:22-alpine
 WORKDIR /app/et-backend
-COPY package.json ./
-RUN npm install
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY . .
 CMD ["npm", "start"]

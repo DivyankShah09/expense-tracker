@@ -109,7 +109,7 @@ Linked accounts must be unlinked before deletion.
 2. Install the project dependencies:
 
    ```bash
-   npm install
+   npm ci
    ```
 
 3. Start the development server:
@@ -122,7 +122,7 @@ Linked accounts must be unlinked before deletion.
 
 #### Backend with Supabase PostgreSQL
 
-1. Use Node 22. From `backend/`, run `npm ci`.
+1. Use Node 22.12 or later in the Node 22 series. From `backend/`, run `npm ci`.
 2. In a fresh Supabase project, run [supabase.sql](backend/sql/supabase.sql)
    in SQL Editor as the database owner. It creates the private `expense_tracker`
    schema, twelve tables, indexes and ten categories. It includes password recovery.
