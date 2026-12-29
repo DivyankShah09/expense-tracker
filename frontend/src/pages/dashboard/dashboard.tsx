@@ -23,9 +23,14 @@ import {
 } from "../../components/ui";
 import { Activity, Entry, total } from "../../components/Activity";
 import { Insights } from "../../components/chart/Insights";
+import { BalanceOverview } from "./BalanceOverview";
+const months = Array.from({ length: 12 }, (_, i) =>
+  new Date(2000, i, 1).toLocaleString("en-CA", { month: "long" }),
+);
 export default function Dashboard() {
   const current = today().slice(0, 4);
   const [year, setYear] = useState(current),
+    [month, setMonth] = useState(""),
     [start, setStart] = useState(""),
     [end, setEnd] = useState("");
   const selectedYear = year || undefined;
@@ -34,14 +39,16 @@ export default function Dashboard() {
   const expenses = useGetExpenses(selectedYear),
     incomes = useGetIncomes(selectedYear);
   const [account, setAccount] = useState("");
-  const banks = useInstitutions();
+  const banks = useInstitutions(true);
   const matchesAccount = accountMatcher(banks.data || [], account);
-  const filter = (r: Entry) =>
+  const inRange = (r: Entry) =>
     matchesAccount(r.accountId) &&
     (!start || r.date >= start) &&
     (!end || r.date <= end);
-  const spent = (expenses.data?.data || []).filter(filter),
-    earned = (incomes.data?.data || []).filter(filter);
+  const periodExpenses = (expenses.data?.data || []).filter(inRange);
+  const matchesMonth = (r: Entry) => !month || r.date.slice(5, 7) === month;
+  const spent = periodExpenses.filter(matchesMonth),
+    earned = (incomes.data?.data || []).filter(inRange).filter(matchesMonth);
   const latest = [...spent, ...earned]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 6);
@@ -72,6 +79,7 @@ export default function Dashboard() {
             value={year}
             onChange={(e) => {
               setYear(e.target.value);
+              setMonth("");
               reset();
             }}
           >
@@ -81,6 +89,23 @@ export default function Dashboard() {
                 <option key={y}>{y}</option>
               ),
             )}
+          </select>
+        </label>
+        <label>
+          <select
+            aria-label="Month"
+            value={month}
+            onChange={(e) => {
+              setMonth(e.target.value);
+              reset();
+            }}
+          >
+            <option value="">All months</option>
+            {months.map((label, i) => (
+              <option key={label} value={String(i + 1).padStart(2, "0")}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
         <label className="scope">
@@ -95,7 +120,10 @@ export default function Dashboard() {
               min={minDate}
               max={maxDate}
               value={start}
-              onChange={(e) => setStart(e.target.value)}
+              onChange={(e) => {
+                setMonth("");
+                setStart(e.target.value);
+              }}
             />
             <Field
               label="To"
@@ -103,7 +131,10 @@ export default function Dashboard() {
               min={minDate}
               max={maxDate}
               value={end}
-              onChange={(e) => setEnd(e.target.value)}
+              onChange={(e) => {
+                setMonth("");
+                setEnd(e.target.value);
+              }}
             />
             <button className="text-link" onClick={reset}>
               Reset dates
@@ -186,6 +217,24 @@ export default function Dashboard() {
               </section>
             ))}
           </div>
+          {banks.isError ? (
+            <Empty title="Could not load balances">
+              <button className="text-link" onClick={() => banks.refetch()}>
+                Try again
+              </button>
+            </Empty>
+          ) : banks.data ? (
+            <BalanceOverview
+              banks={banks.data}
+              expenses={periodExpenses}
+              year={year}
+              month={month}
+              start={start}
+              end={end}
+            />
+          ) : (
+            <Loading />
+          )}
           <Insights allYears={!year} expenses={spent} incomes={earned} />
           <section className="panel">
             <div className="split">

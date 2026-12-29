@@ -22,10 +22,11 @@ export type Account = {
 };
 export type Institution = { id: number; name: string; accounts: Account[] };
 export const institutionsPath = "/institutions";
-export function useInstitutions() {
+export function useInstitutions(refreshBalances = false) {
   return useQuery({
     queryKey: ["institutions", currentUser()],
-    staleTime: 60000,
+    staleTime: refreshBalances ? 0 : 60000,
+    refetchInterval: refreshBalances ? 60000 : false,
     queryFn: async () =>
       (await getRequest<{ data: Institution[] }>(institutionsPath)).data.data,
   });
@@ -55,4 +56,10 @@ export function accountMatcher(institutions: Institution[], value: string) {
     return (id?: number | null) => id != null && ids.has(id);
   }
   return (id?: number | null) => String(id) === value;
+}
+
+// The ledger stores liabilities as negative amounts. The form shows debt as positive.
+// This conversion works in both directions and only applies to opening balances.
+export function convertOpeningBalance(type: string, amount: number) {
+  return type === "Credit card" && amount !== 0 ? -amount : amount;
 }

@@ -6,6 +6,7 @@ import {
   Account,
   Institution,
   accountTypes,
+  convertOpeningBalance,
   accountLabel,
   institutionsPath,
   useInstitutions,
@@ -31,6 +32,10 @@ export function AccountEditor({
   const modifyingBank = target.kind === "institution" && target.institution;
   const account = target.kind === "account" ? target.account : undefined;
   const [bank, setBank] = useState(String(target.institution?.id || ""));
+  const [accountType, setAccountType] = useState<string>(
+    account?.type || "Chequing",
+  );
+  const isCard = accountType === "Credit card";
   const [include, setInclude] = useState(true);
   const showAccount = target.kind === "account" || (!modifyingBank && include);
   const title =
@@ -53,7 +58,10 @@ export function AccountEditor({
       const details = {
         name: String(form.get("accountName") || "").trim() || type,
         type,
-        openingBalance: Number(form.get("openingBalance") || 0),
+        openingBalance: convertOpeningBalance(
+          type,
+          Number(form.get("openingBalance") || 0),
+        ),
       };
       if (modifyingBank) {
         await patchRequest(institutionsPath + "/" + modifyingBank.id, { name });
@@ -153,7 +161,8 @@ export function AccountEditor({
               Account type
               <select
                 name="accountType"
-                defaultValue={account?.type || "Chequing"}
+                value={accountType}
+                onChange={(event) => setAccountType(event.target.value)}
               >
                 {accountTypes.map((t) => (
                   <option key={t}>{t}</option>
@@ -170,17 +179,29 @@ export function AccountEditor({
             <Field
               name="openingBalance"
               type="number"
-              label="Opening balance (CAD, optional)"
+              label={
+                isCard
+                  ? "Opening debt (CAD, optional)"
+                  : "Opening balance (CAD, optional)"
+              }
               step="0.01"
               min="-999999999999.99"
               max="999999999999.99"
               placeholder="0.00"
-              defaultValue={account?.openingBalance?.toFixed(2)}
+              defaultValue={
+                account &&
+                convertOpeningBalance(
+                  account.type,
+                  account.openingBalance,
+                ).toFixed(2)
+              }
             />
-            <small>
-              Enter debt as a negative amount, e.g. -250.00 for a card balance
-              owing.
-            </small>
+            {isCard && (
+              <small>
+                Enter the amount owed when you started tracking this card. Use
+                250.00 for $250 owed or -250.00 for a $250 overpayment.
+              </small>
+            )}
           </>
         )}
         <small>

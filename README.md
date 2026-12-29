@@ -14,6 +14,21 @@ Shared forms, transaction rows, dialogs, and theme controls live in `frontend/sr
 
 ## Features
 
+### Account transfers
+
+Use **Accounts → Record transfer** to log a CAD movement. Choose two non-card accounts for an internal transfer. On a credit card, use
+**Pay credit card** and select the funding account. The payment reduces the
+account balance and the amount owed without counting a second expense. For
+external transfers select **Sent to someone**, **Received from someone** or
+**ATM deposit**. Enter the sender or recipient for third-party transfers.
+These entries update recorded balances immediately, including backdated
+entries. The app does not initiate bank payments or enforce available funds.
+
+Transfer history includes filters by account and type. Editing or deleting a
+transfer reverses its prior effect. To avoid counting money twice, use income
+or expense entries for amounts that should appear in those reports, and
+avoid recording the same movement again as a transfer.
+
 ### Foreign transfers
 
 Open **Foreign Transfers** to record the date, origin and recipient countries, and the
@@ -110,7 +125,7 @@ Linked accounts must be unlinked before deletion.
 1. Use Node 22. From `backend/`, run `npm ci`.
 2. In a fresh Supabase project, run [supabase.sql](backend/sql/supabase.sql)
    in SQL Editor as the database owner. It creates the private `expense_tracker`
-   schema, eleven tables, indexes and ten categories. It includes password recovery.
+   schema, twelve tables, indexes and ten categories. It includes password recovery.
    You can rerun it without dropping records. It does not migrate existing data or
    alter pre-existing tables to match new definitions.
 3. Open **Connect** and copy the **Session pooler** URI (port 5432). Use the
@@ -144,6 +159,14 @@ RLS is enabled without browser policies. The database owner can access all
 rows. NestJS scopes account queries and writes to the authenticated user.
 
 ## Upgrading an existing Supabase installation
+
+### Account transfers
+
+If stored account balances are already installed, apply
+[account-transfers.sql](backend/migrations/account-transfers.sql) once.
+The updated stored balance migration and fresh schema include the same table
+and trigger. Use the latest balance migration when reconciling balances so
+that transfers are included.
 
 ### Stored account balances
 
