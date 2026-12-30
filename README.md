@@ -311,3 +311,52 @@ to use that API instead of the hosted deployment.
 - A monthly rule continues until the next scheduled rule. A single-month change or skip overrides the series for that month only. Copying the previous month fills missing limits without changing existing ones.
 - Rollover applies to consecutive months with rollover enabled for the same account and category. Overspending never carries forward. Historical expense corrections recalculate unused funds.
 - Thresholds control in-app warnings. Saving an expense is always allowed. Click a category name or Total spent to review posted expenses.
+
+### Portfolio and Questrade prices
+
+For an existing database apply [portfolio.sql](backend/migrations/portfolio.sql) once
+before starting the updated backend. New databases include the same tables in
+[the full schema](backend/sql/supabase.sql). Start the API locally and point Vite
+at it as described under Monthly budgets.
+
+In **Portfolio** choose **Add holding**. Enter the exact ticker (for example
+`VFV.TO` or `AAPL`), stock or ETF, trading currency, current units and average
+cost per unit in that currency. Use an investment account or leave it unassigned.
+Edit the existing row when the quantity changes. Positions are snapshots.
+Adding or removing one never moves cash, creates a trade or changes expenses.
+Keep account balances cash-only if you want to compare cash with invested assets.
+
+#### Optional personal market data
+
+Manual tracking works without any broker secrets. The personal feed is limited
+to one configured Expense Tracker user. Other users never receive its prices.
+Use a separate authorized connection per user before expanding access.
+
+1. Find the owner's numeric Expense Tracker user ID in the database. This is
+   distinct from the Questrade account number.
+2. Generate a 32-byte encryption key with `openssl rand -base64 32`. Store
+   it securely and keep it stable across backend restarts.
+3. Follow [Questrade's personal app instructions](https://www.questrade.com/api/documentation/security)
+   to generate a refresh token for market data access. Use a dedicated token
+   for each environment. No trading permissions are needed.
+4. Configure the following secrets in the backend environment only and restart
+   the API. Never put the token or encryption key in Vite or source control.
+
+```dotenv
+QUESTRADE_USER_ID=<expense tracker user ID>
+QUESTRADE_KEY=<base64 encryption key>
+QUESTRADE_REFRESH_TOKEN=<initial personal app refresh token>
+```
+
+The first price refresh redeems the token. The server stores the rotated session
+encrypted in PostgreSQL. Keep the original environment settings unchanged for
+subsequent deployments. If authorization expires or the key is lost, generate
+a new refresh token and replace the seed token in the backend environment.
+
+Saving a holding requests prices for the portfolio when configured. **Refresh
+prices** requests another snapshot. Only ticker names and symbol IDs are sent
+for market lookups. There is no brokerage holdings import or order execution.
+[Quote availability and delays](https://www.questrade.com/api/documentation/rest-operations/market-calls/markets-quotes-id)
+depend on data entitlements. Prices are last trades with fetch timestamps, not
+a live stream. Missing updates retain prior quotes. A currency total is withheld
+until every position in that currency has a price. CAD and USD stay separate.

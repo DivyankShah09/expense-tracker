@@ -1,3 +1,4 @@
+import { PortfolioModule } from '../src/portfolio/portfolio.module';
 import { BudgetsModule } from '../src/budgets/budgets.module';
 import { TransfersModule } from '../src/transfers/transfers.module';
 import { InstitutionsModule } from '../src/institutions/institutions.module';
@@ -69,6 +70,7 @@ beforeAll(async () => {
       }),
       AuthModule,
       InstitutionsModule,
+      PortfolioModule,
       BudgetsModule,
       TransfersModule,
       ExpenseModule,
@@ -1042,6 +1044,153 @@ it('scopes card budgets to the owner and counts purchases but excludes payments'
   expect((await get(path.replace('2033-01', '2033-03'))).budgets).toHaveLength(
     0,
   );
+});
+it('isolates manual holdings and uses only matching Questrade quotes', async () => {
+  await db.query(readFileSync('migrations/portfolio.sql', 'utf8'));
+  const path = '/portfolio';
+  const accountId = (
+    await api()
+      .post('/institutions')
+      .set('Authorization', a)
+      .send({
+        name: 'Test investments',
+        account: { name: 'Tax free', type: 'TFSA', openingBalance: 234 },
+      })
+      .expect(201)
+  ).body.data.account.id;
+  const entry = {
+    symbol: 'vfv.to',
+    quantity: '2.5',
+    cost: '90.00',
+    kind: 'ETF',
+    currency: 'CAD',
+    accountId,
+  };
+  const add = (body: object, user = a) =>
+    api().post(path).set('Authorization', user).send(body);
+  const list = async (user = a) =>
+    (await api().get(path).set('Authorization', user).expect(200)).body.data;
+  await api().get(path).expect(401);
+  await add(entry, b).expect(400);
+  await add({ ...entry, quantity: '0' }).expect(400);
+  await add({ ...entry, price: 4 }).expect(400);
+  const key = (await add(entry).expect(201)).body.data.id;
+  await add(entry).expect(409);
+  await add({
+    ...entry,
+    symbol: 'AAPL',
+    kind: 'Stock',
+    currency: 'USD',
+  }).expect(201);
+  await api()
+    .patch(path + '/' + key)
+    .set('Authorization', b)
+    .send({ ...entry, accountId: null })
+    .expect(404);
+  await api()
+    .delete(path + '/' + key)
+    .set('Authorization', b)
+    .expect(404);
+  expect((await list(b)).holdings).toEqual([]);
+  expect((await list()).holdings[0]).toMatchObject({
+    symbol: 'VFV.TO',
+    price: null,
+    value: null,
+    invested: '225.00',
+  });
+  const old = process.env;
+  process.env = {
+    ...old,
+    QUESTRADE_USER_ID: String(first.body.data.id),
+    QUESTRADE_KEY: Buffer.alloc(32, 9).toString('base64'),
+    QUESTRADE_REFRESH_TOKEN: 'test-seed',
+  };
+  const response = (data: object, status = 200) =>
+    new Response(JSON.stringify(data), { status });
+  const auth = {
+    api_server: 'https://api01.iq.questrade.com/v1',
+    access_token: 'access',
+    refresh_token: 'rotated',
+    expires_in: 1800,
+  };
+  const mock = jest
+    .spyOn(global, 'fetch')
+    .mockRejectedValue(new Error('Unexpected request'));
+  const refresh = () =>
+    api()
+      .post(path + '/refresh')
+      .set('Authorization', a)
+      .send({});
+  try {
+    expect((await list(b)).connected).toBe(false);
+    mock
+      .mockResolvedValueOnce(response(auth))
+      .mockResolvedValueOnce(
+        response({
+          symbols: [
+            { symbol: 'VFV.TO', symbolId: 8, currency: 'CAD' },
+            { symbol: 'AAPL', symbolId: 9, currency: 'USD' },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        response({
+          quotes: [
+            {
+              symbolId: 8,
+              lastTradePrice: 100.25,
+              delay: 1,
+              lastTradeTime: '2026-12-01T12:00:00Z',
+            },
+            { symbolId: 9, lastTradePrice: null },
+          ],
+        }),
+      );
+    expect((await refresh().expect(201)).body.data).toEqual({
+      updated: 1,
+      missing: 1,
+    });
+    expect(mock.mock.calls[2][0]).toBe(
+      'https://api01.iq.questrade.com/v1/markets/quotes?ids=8,9',
+    );
+    const result = await list();
+    expect(result.holdings[0]).toMatchObject({
+      price: '100.25',
+      value: '250.63',
+      gain: '25.63',
+      delayed: true,
+    });
+    expect(result.holdings[1].value).toBeNull();
+    expect(JSON.stringify(result)).not.toContain('rotated');
+    mock
+      .mockResolvedValueOnce(response({}, 401))
+      .mockResolvedValueOnce(response({ ...auth, refresh_token: 'second' }))
+      .mockResolvedValueOnce(response({ symbols: [] }));
+    await refresh().expect(201);
+    expect(String(mock.mock.calls[4][1].body)).toContain(
+      'refresh_token=rotated',
+    );
+    expect((await list()).holdings[0].price).toBe('100.25');
+    await api()
+      .patch(path + '/' + key)
+      .set('Authorization', a)
+      .send({ ...entry, symbol: 'XEQT.TO' })
+      .expect(200);
+    expect((await list()).holdings[0].price).toBeNull();
+    await api()
+      .delete(path + '/' + key)
+      .set('Authorization', a)
+      .expect(200);
+    expect((await list()).holdings).toHaveLength(1);
+    const [acc] = await db.query(
+      'SELECT "currentBalance" FROM expense_tracker.financial_account WHERE id=$1',
+      [accountId],
+    );
+    expect(Number(acc.currentBalance)).toBe(234);
+  } finally {
+    mock.mockRestore();
+    process.env = old;
+  }
 });
 it('rotates the cookie once, denies cross-origin refresh, and revokes access on logout', async () => {
   const old = cookie(second);

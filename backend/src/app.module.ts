@@ -1,3 +1,4 @@
+import { PortfolioModule } from './portfolio/portfolio.module';
 import { BudgetsModule } from './budgets/budgets.module';
 import { TransfersModule } from './transfers/transfers.module';
 import { InstitutionsModule } from './institutions/institutions.module';
@@ -21,6 +22,7 @@ import { CronService } from './cron/cron.service';
     ScheduleModule.forRoot(),
     DatabaseModule,
     InstitutionsModule,
+    PortfolioModule,
     BudgetsModule,
     TransfersModule,
     UserModule,

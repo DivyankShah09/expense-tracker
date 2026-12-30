@@ -30,7 +30,12 @@ export class HttpErrors implements ExceptionFilter {
           'This name is already in use. Choose a different name.',
         );
       }
+      if (code === '23505' && constraint === 'holding_per_account')
+        error = new ConflictException(
+          'This ticker is already tracked here. Edit the existing holding.',
+        );
       const linkedAccount = [
+        'holding_account',
         'owned_account',
         'transfer_from_account',
         'transfer_to_account',
