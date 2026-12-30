@@ -311,3 +311,58 @@ to use that API instead of the hosted deployment.
 - A monthly rule continues until the next scheduled rule. A single-month change or skip overrides the series for that month only. Copying the previous month fills missing limits without changing existing ones.
 - Rollover applies to consecutive months with rollover enabled for the same account and category. Overspending never carries forward. Historical expense corrections recalculate unused funds.
 - Thresholds control in-app warnings. Saving an expense is always allowed. Click a category name or Total spent to review posted expenses.
+
+### Portfolio and Questrade prices
+
+If the portfolio tables already exist, apply [portfolio-purchases.sql](backend/migrations/portfolio-purchases.sql)
+before updating the backend. Existing holdings become undated opening positions.
+For a database without portfolios use [portfolio.sql](backend/migrations/portfolio.sql).
+Fresh installations include these changes in [the full schema](backend/sql/supabase.sql).
+
+In **Portfolio** choose **Add purchase**. Enter the exact ticker (for example
+`VFV.TO` or `AMD`), asset type, trading currency, date, units bought and price
+per unit. Use the button on an existing position to prefill the security and account.
+Expand the purchase count to review, correct or remove individual entries.
+If you replace an opening position with historical purchases, remove the opening
+position to avoid counting the same units twice.
+
+Purchases are grouped by account, ticker, type and currency. Average cost is
+total purchase cost divided by total units. Unrealized gain uses the latest
+available price times total units minus total purchase cost. Adding or removing
+a purchase never moves cash, places a trade or changes expenses.
+Keep account balances cash-only if you want to compare cash with invested assets.
+
+#### Optional personal market data
+
+Manual tracking works without any broker secrets. The personal feed is limited
+to one configured Expense Tracker user. Other users never receive its prices.
+Use a separate authorized connection per user before expanding access.
+
+1. Find the owner's numeric Expense Tracker user ID in the database. This is
+   distinct from the Questrade account number.
+2. Generate a 32-byte encryption key with `openssl rand -base64 32`. Store
+   it securely and keep it stable across backend restarts.
+3. Follow [Questrade's personal app instructions](https://www.questrade.com/api/documentation/security)
+   to generate a refresh token for market data access. Use a dedicated token
+   for each environment. No trading permissions are needed.
+4. Configure the following secrets in the backend environment only and restart
+   the API. Never put the token or encryption key in Vite or source control.
+
+```dotenv
+QUESTRADE_USER_ID=<expense tracker user ID>
+QUESTRADE_KEY=<base64 encryption key>
+QUESTRADE_REFRESH_TOKEN=<initial personal app refresh token>
+```
+
+The first price refresh redeems the token. The server stores the rotated session
+encrypted in PostgreSQL. Keep the original environment settings unchanged for
+subsequent deployments. If authorization expires or the key is lost, generate
+a new refresh token and replace the seed token in the backend environment.
+
+Saving a holding requests prices for the portfolio when configured. **Refresh
+prices** requests another snapshot. Only ticker names and symbol IDs are sent
+for market lookups. There is no brokerage holdings import or order execution.
+[Quote availability and delays](https://www.questrade.com/api/documentation/rest-operations/market-calls/markets-quotes-id)
+depend on data entitlements. Prices are last trades with fetch timestamps, not
+a live stream. Missing updates retain prior quotes. A currency total is withheld
+until every position in that currency has a price. CAD and USD stay separate.

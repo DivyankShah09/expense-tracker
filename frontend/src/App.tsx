@@ -25,6 +25,7 @@ import ForgotPassword, {
 } from "./pages/authentication/forgotpassword/forgotPassword";
 import Home from "./pages/home/Home";
 
+const Portfolio = lazy(() => import("./pages/portfolio/Portfolio"));
 const Budgets = lazy(() => import("./pages/budgets/Budgets"));
 const Transfers = lazy(() => import("./pages/transfers/Transfers"));
 const Dashboard = lazy(() => import("./pages/dashboard/dashboard"));
@@ -54,6 +55,7 @@ function App() {
           <Route element={<PrivateRoutes />}>
             <Route path="/budgets" element={<Budgets />} />
             <Route path="/transfers" element={<Transfers />} />
+            <Route path="/portfolio" element={<Portfolio />} />
             <Route path="/accounts" element={<Accounts />} />
             <Route path="/add-income" element={<AddIncome />} />
             <Route path="/edit-income/:id" element={<AddIncome />} />

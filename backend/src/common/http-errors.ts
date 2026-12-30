@@ -31,6 +31,7 @@ export class HttpErrors implements ExceptionFilter {
         );
       }
       const linkedAccount = [
+        'holding_account',
         'owned_account',
         'transfer_from_account',
         'transfer_to_account',

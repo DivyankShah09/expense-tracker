@@ -1,6 +1,7 @@
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
+  ChartNoAxesCombined,
   Goal,
   Landmark,
   Globe,
@@ -23,6 +24,7 @@ const menu = [
   { path: "/recurring-expenses", label: "Recurring", icon: Repeat2 },
   { path: "/transfers", label: "Foreign Transfers", icon: Globe },
   { path: "/accounts", label: "Accounts", icon: Landmark },
+  { path: "/portfolio", label: "Portfolio", icon: ChartNoAxesCombined },
 ];
 export default function SideBar() {
   const [collapsed, toggle] = useState(
