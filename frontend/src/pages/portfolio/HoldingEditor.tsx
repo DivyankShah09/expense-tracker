@@ -2,19 +2,21 @@ import { useEffect, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { postRequest, patchRequest } from "../../utils/api";
-import { Holding } from "./model";
+import { EditorState } from "./model";
+import { today } from "../../components/ui";
 
 export function HoldingEditor({
-  row,
+  editor,
   accounts,
   close,
   saved,
 }: {
-  row?: Holding;
+  editor: EditorState;
   accounts: Map<number, string>;
   close: () => void;
   saved: () => void;
 }) {
+  const { security: row, purchase } = editor;
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = ref.current!;
@@ -25,10 +27,11 @@ export function HoldingEditor({
     mutationFn: (form: FormData) => {
       const input = {
         ...Object.fromEntries(form),
+        purchaseDate: form.get("purchaseDate") || null,
         accountId: Number(form.get("accountId")) || null,
       };
-      return row
-        ? patchRequest("/portfolio/" + row.id, input)
+      return purchase
+        ? patchRequest("/portfolio/" + purchase.id, input)
         : postRequest("/portfolio", input);
     },
     onSuccess: saved,
@@ -36,14 +39,14 @@ export function HoldingEditor({
   return (
     <dialog ref={ref} className="holding-editor" onCancel={close}>
       <div className="split">
-        <h2>{row ? "Edit holding" : "Add holding"}</h2>
+        <h2>{purchase ? "Edit purchase" : "Add purchase"}</h2>
         <button className="icon" onClick={close} aria-label="Close">
           <X size={18} />
         </button>
       </div>
       <p>
-        Enter your current position. This won’t change your cash balance or
-        spending.
+        Enter only the units bought in this purchase. This won’t change your
+        cash balance or spending.
       </p>
       <form
         onSubmit={(e) => {
@@ -94,6 +97,15 @@ export function HoldingEditor({
           Use the exact Questrade ticker, including the exchange suffix for
           Canadian listings.
         </small>
+        <label>
+          Purchase date
+          <input
+            type="date"
+            name="purchaseDate"
+            required={!purchase || purchase.purchaseDate !== null}
+            defaultValue={purchase ? (purchase.purchaseDate ?? "") : today()}
+          />
+        </label>
         <div className="pair">
           <label>
             Shares or units
@@ -104,12 +116,12 @@ export function HoldingEditor({
               max="999999999.99999999"
               step="0.00000001"
               name="quantity"
-              defaultValue={row?.quantity}
+              defaultValue={purchase?.quantity}
               placeholder="10.5"
             />
           </label>
           <label>
-            Average cost per unit
+            Purchase price per unit
             <input
               type="number"
               required
@@ -117,7 +129,7 @@ export function HoldingEditor({
               max="999999999.999999"
               step="0.000001"
               name="cost"
-              defaultValue={row?.cost}
+              defaultValue={purchase?.cost}
               placeholder="125.00"
             />
           </label>
@@ -128,7 +140,7 @@ export function HoldingEditor({
             Cancel
           </button>
           <button className="btn" disabled={save.isPending}>
-            Save holding
+            Save purchase
           </button>
         </div>
       </form>

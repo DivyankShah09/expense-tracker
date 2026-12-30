@@ -16,7 +16,14 @@ import {
   deleteRequest,
 } from "../../utils/api";
 import { Confirm, Empty, Loading, money, PageTitle } from "../../components/ui";
-import { Holding, Portfolio as Data, totals, priceLabel } from "./model";
+import {
+  Holding,
+  EditorState,
+  PurchaseRow,
+  Portfolio as Data,
+  totals,
+  priceLabel,
+} from "./model";
 import { HoldingEditor } from "./HoldingEditor";
 import "./portfolio.css";
 
@@ -32,8 +39,8 @@ function CurrencyGroup({
 }: {
   rows: Holding[];
   names: Map<number, string>;
-  edit: (h: Holding) => void;
-  remove: (h: Holding) => void;
+  edit: (h: EditorState) => void;
+  remove: (h: PurchaseRow) => void;
 }) {
   const { invested, gain, value, missing } = totals(rows);
   return (
@@ -100,22 +107,63 @@ function CurrencyGroup({
               {h.gain == null ? "—" : money(Number(h.gain))}
             </b>
           </div>
-          <div className="actions">
-            <button
-              className="icon"
-              aria-label={"Edit " + h.symbol}
-              onClick={() => edit(h)}
-            >
-              <Pencil size={16} />
-            </button>
-            <button
-              className="icon"
-              aria-label={"Remove " + h.symbol}
-              onClick={() => remove(h)}
-            >
-              <Trash2 size={16} />
-            </button>
-          </div>
+          <button
+            className="btn outline"
+            aria-label={"Add purchase for " + h.symbol}
+            onClick={() => edit({ security: h })}
+          >
+            <Plus size={16} />
+            Add purchase
+          </button>
+          <details className="purchase-history">
+            <summary>
+              {h.purchases.length}{" "}
+              {h.purchases.length === 1 ? "purchase" : "purchases"} · Cost basis{" "}
+              {money(Number(h.invested))}
+            </summary>
+            {h.purchases.map((p) => (
+              <div className="purchase-line" key={p.id}>
+                <div>
+                  <small>Purchase date</small>
+                  {p.purchaseDate || "Opening position"}
+                </div>
+                <div>
+                  <small>Units × price</small>
+                  {p.quantity} × ${unit.format(Number(p.cost))}
+                </div>
+                <div>
+                  <small>Cost ({h.currency})</small>
+                  {money(Number(p.invested))}
+                </div>
+                <div className="actions">
+                  <button
+                    className="icon"
+                    aria-label={
+                      "Edit " +
+                      h.symbol +
+                      " purchase " +
+                      (p.purchaseDate || "opening position")
+                    }
+                    onClick={() => edit({ security: h, purchase: p })}
+                  >
+                    <Pencil size={16} />
+                  </button>
+                  <button
+                    className="icon"
+                    aria-label={
+                      "Remove " +
+                      h.symbol +
+                      " purchase " +
+                      (p.purchaseDate || "opening position")
+                    }
+                    onClick={() => remove({ ...h, ...p })}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </details>
           {h.quotedAt && (
             <small className="quote-time">
               {h.tradeTime &&
@@ -140,8 +188,8 @@ export default function Portfolio() {
     queryFn: async () =>
       (await getRequest<{ data: Data }>("/portfolio")).data.data,
   });
-  const [editor, setEditor] = useState<Holding | "new">();
-  const [selected, select] = useState<Holding>();
+  const [editor, setEditor] = useState<EditorState>();
+  const [selected, select] = useState<PurchaseRow>();
   const [account, setAccount] = useState("");
   const refresh = useMutation({
     mutationFn: async () =>
@@ -169,7 +217,7 @@ export default function Portfolio() {
     mutationFn: (id: number) => deleteRequest("/portfolio/" + id),
     onSuccess: () => {
       select(undefined);
-      toast.success("Holding removed");
+      toast.success("Purchase removed");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -193,13 +241,9 @@ export default function Portfolio() {
             {refresh.isPending ? "Refreshing…" : "Refresh prices"}
           </button>
         )}
-        <button
-          className="btn"
-          disabled={!data}
-          onClick={() => setEditor("new")}
-        >
+        <button className="btn" disabled={!data} onClick={() => setEditor({})}>
           <Plus size={17} />
-          Add holding
+          Add purchase
         </button>
       </PageTitle>
       {query.isLoading ? (
@@ -241,7 +285,8 @@ export default function Portfolio() {
                   : "Add your first stock or ETF"
               }
             >
-              Record shares you already own with their average purchase price.
+              Enter a purchase date, units and price to start tracking your
+              average cost.
             </Empty>
           ) : (
             ["CAD", "USD"].map((currency) => {
@@ -260,12 +305,12 @@ export default function Portfolio() {
           {editor && (
             <HoldingEditor
               accounts={accounts}
-              row={editor === "new" ? undefined : editor}
+              editor={editor}
               close={() => setEditor(undefined)}
               saved={() => {
                 setEditor(undefined);
                 setAccount("");
-                toast.success("Holding saved");
+                toast.success("Purchase saved");
                 if (data.connected && !refresh.isPending) refresh.mutate();
               }}
             />
@@ -273,7 +318,7 @@ export default function Portfolio() {
           {selected && (
             <Confirm
               title={"Remove " + selected.symbol + "?"}
-              detail="This removes the tracked holding and leaves your account balance unchanged."
+              detail={`Remove ${selected.quantity} units at ${selected.cost} ${selected.currency} (${selected.purchaseDate || "opening position"})? Your cash balance will stay unchanged.`}
               busy={remove.isPending}
               onClose={() => select(undefined)}
               onConfirm={() => remove.mutate(selected.id)}

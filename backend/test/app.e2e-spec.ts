@@ -1060,6 +1060,7 @@ it('isolates manual holdings and uses only matching Questrade quotes', async () 
   ).body.data.account.id;
   const entry = {
     symbol: 'vfv.to',
+    purchaseDate: '2026-01-01',
     quantity: '2.5',
     cost: '90.00',
     kind: 'ETF',
@@ -1075,7 +1076,7 @@ it('isolates manual holdings and uses only matching Questrade quotes', async () 
   await add({ ...entry, quantity: '0' }).expect(400);
   await add({ ...entry, price: 4 }).expect(400);
   const key = (await add(entry).expect(201)).body.data.id;
-  await add(entry).expect(409);
+  await add({ ...entry, purchaseDate: '2026-02-30' }).expect(400);
   await add({
     ...entry,
     symbol: 'AAPL',
@@ -1191,6 +1192,113 @@ it('isolates manual holdings and uses only matching Questrade quotes', async () 
     mock.mockRestore();
     process.env = old;
   }
+});
+it('keeps individual purchases and calculates weighted cost and gains per account', async () => {
+  await db.query(readFileSync('migrations/portfolio-purchases.sql', 'utf8'));
+  const path = '/portfolio';
+  const amd = {
+    symbol: 'AMD',
+    currency: 'USD',
+    kind: 'Stock',
+    accountId: null,
+    quantity: '1',
+    cost: '100',
+    purchaseDate: '2026-01-01',
+  };
+  const add = (body: object) =>
+    api().post(path).set('Authorization', a).send(body).expect(201);
+  const list = async () =>
+    (
+      await api().get(path).set('Authorization', a).expect(200)
+    ).body.data.holdings.filter((h) => h.symbol === 'AMD');
+  const firstBuy = (await add(amd)).body.data.id;
+  await db.query(
+    'UPDATE expense_tracker.holding SET price=90, "quotedAt"=now() WHERE id=$1',
+    [firstBuy],
+  );
+  const secondBuy = { ...amd, cost: '75', purchaseDate: '2026-02-02' };
+  const secondId = (await add(secondBuy)).body.data.id;
+  expect(await list()).toMatchObject([
+    {
+      quantity: '2',
+      cost: '87.5',
+      invested: '175.00',
+      value: '180.00',
+      gain: '5.00',
+      purchases: [
+        { id: secondId, purchaseDate: '2026-02-02' },
+        { id: firstBuy, purchaseDate: '2026-01-01' },
+      ],
+    },
+  ]);
+  await api()
+    .patch(path + '/' + secondId)
+    .set('Authorization', a)
+    .send({ ...secondBuy, quantity: '3' })
+    .expect(200);
+  expect(await list()).toMatchObject([
+    { quantity: '4', cost: '81.25', invested: '325.00', gain: '35.00' },
+  ]);
+  await api()
+    .delete(path + '/' + firstBuy)
+    .set('Authorization', a)
+    .expect(200);
+  expect(await list()).toMatchObject([
+    { quantity: '3', cost: '75', gain: '45.00' },
+  ]);
+  await add({
+    ...amd,
+    quantity: '0.5',
+    cost: '110',
+    purchaseDate: '2026-02-02',
+  });
+  expect(await list()).toMatchObject([
+    { quantity: '3.5', invested: '280.00', gain: '35.00' },
+  ]);
+});
+it('preserves undated positions and separates the same ticker across accounts', async () => {
+  const accountId = (
+    await api()
+      .post('/institutions')
+      .set('Authorization', b)
+      .send({
+        name: 'Second portfolio',
+        account: { name: 'Retirement', type: 'RRSP' },
+      })
+      .expect(201)
+  ).body.data.account.id;
+  await db.query(
+    `INSERT INTO expense_tracker.holding ("userId","accountId",symbol,kind,currency,quantity,cost,price)
+ VALUES ($1,$2,'AMD','Stock','USD',2,100,80)`,
+    [second.body.data.id, accountId],
+  );
+  await db.query(readFileSync('migrations/portfolio-purchases.sql', 'utf8'));
+  await api()
+    .post('/portfolio')
+    .set('Authorization', b)
+    .send({
+      symbol: 'AMD',
+      kind: 'Stock',
+      currency: 'USD',
+      quantity: '1',
+      cost: '75',
+      accountId: null,
+      purchaseDate: '2026-02-02',
+    })
+    .expect(201);
+  const rows = (
+    await api().get('/portfolio').set('Authorization', b).expect(200)
+  ).body.data.holdings;
+  expect(rows).toMatchObject([
+    {
+      accountId,
+      quantity: '2',
+      cost: '100',
+      gain: '-40.00',
+      purchases: [{ purchaseDate: null }],
+    },
+    { accountId: null, quantity: '1', cost: '75', gain: '5.00' },
+  ]);
 });
 it('rotates the cookie once, denies cross-origin refresh, and revokes access on logout', async () => {
   const old = cookie(second);

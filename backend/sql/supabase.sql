@@ -372,8 +372,10 @@ CREATE TABLE IF NOT EXISTS expense_tracker.holding (
  CONSTRAINT holding_account FOREIGN KEY ("userId","accountId")
    REFERENCES expense_tracker.financial_account("userId",id)
 );
-CREATE UNIQUE INDEX IF NOT EXISTS holding_per_account
- ON expense_tracker.holding("userId",coalesce("accountId",0),symbol);
+ALTER TABLE expense_tracker.holding ADD COLUMN IF NOT EXISTS "purchaseDate" date;
+DROP INDEX IF EXISTS expense_tracker.holding_per_account;
+CREATE INDEX IF NOT EXISTS holding_purchases
+ ON expense_tracker.holding("userId",symbol,currency,"accountId","purchaseDate");
 CREATE TABLE IF NOT EXISTS expense_tracker.quote_session (
  "userId" integer PRIMARY KEY REFERENCES expense_tracker."user"(id),
  seed text NOT NULL,

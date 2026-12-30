@@ -314,16 +314,22 @@ to use that API instead of the hosted deployment.
 
 ### Portfolio and Questrade prices
 
-For an existing database apply [portfolio.sql](backend/migrations/portfolio.sql) once
-before starting the updated backend. New databases include the same tables in
-[the full schema](backend/sql/supabase.sql). Start the API locally and point Vite
-at it as described under Monthly budgets.
+If the portfolio tables already exist, apply [portfolio-purchases.sql](backend/migrations/portfolio-purchases.sql)
+before updating the backend. Existing holdings become undated opening positions.
+For a database without portfolios use [portfolio.sql](backend/migrations/portfolio.sql).
+Fresh installations include these changes in [the full schema](backend/sql/supabase.sql).
 
-In **Portfolio** choose **Add holding**. Enter the exact ticker (for example
-`VFV.TO` or `AAPL`), stock or ETF, trading currency, current units and average
-cost per unit in that currency. Use an investment account or leave it unassigned.
-Edit the existing row when the quantity changes. Positions are snapshots.
-Adding or removing one never moves cash, creates a trade or changes expenses.
+In **Portfolio** choose **Add purchase**. Enter the exact ticker (for example
+`VFV.TO` or `AMD`), asset type, trading currency, date, units bought and price
+per unit. Use the button on an existing position to prefill the security and account.
+Expand the purchase count to review, correct or remove individual entries.
+If you replace an opening position with historical purchases, remove the opening
+position to avoid counting the same units twice.
+
+Purchases are grouped by account, ticker, type and currency. Average cost is
+total purchase cost divided by total units. Unrealized gain uses the latest
+available price times total units minus total purchase cost. Adding or removing
+a purchase never moves cash, places a trade or changes expenses.
 Keep account balances cash-only if you want to compare cash with invested assets.
 
 #### Optional personal market data

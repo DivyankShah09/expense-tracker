@@ -1,6 +1,7 @@
 import { Holding, totals, priceLabel } from "./model";
 const h: Holding = {
   id: 1,
+  purchases: [],
   accountId: null,
   symbol: "VFV.TO",
   currency: "CAD",

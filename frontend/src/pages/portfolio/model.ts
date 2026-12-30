@@ -1,9 +1,21 @@
-export type Holding = {
+export type Purchase = {
   id: number;
+  purchaseDate: string | null;
+  quantity: string;
+  cost: string;
+  invested: string;
+};
+export type Security = {
   symbol: string;
   accountId: number | null;
   kind: "Stock" | "ETF";
   currency: "CAD" | "USD";
+};
+export type PurchaseRow = Security & Purchase;
+export type EditorState = { security?: Security; purchase?: Purchase };
+export type Holding = Security & {
+  id: number;
+  purchases: Purchase[];
   quantity: string;
   cost: string;
   invested: string;

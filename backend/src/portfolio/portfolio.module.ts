@@ -14,7 +14,14 @@ import {
 import { EntityManager } from 'typeorm';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { z } from 'zod';
-import { CurrentUser, validate, success, id, recordId } from '../common/input';
+import {
+  CurrentUser,
+  validate,
+  success,
+  id,
+  recordId,
+  day,
+} from '../common/input';
 import { JwtAuthGuard } from '../jwt/jwt-auth.guard';
 import { FinancialAccount } from '../institutions/accounts';
 import { Questrade } from './questrade';
@@ -22,6 +29,7 @@ import { Questrade } from './questrade';
 const holding = z
   .object({
     accountId: recordId.nullable(),
+    purchaseDate: day.nullable(),
     symbol: z
       .string()
       .trim()
@@ -46,19 +54,38 @@ class PortfolioController {
   ) {}
   @Get() async list(@CurrentUser() user: number) {
     const holdings = await this.db.query(
-      `SELECT id,"accountId",symbol,kind,currency,
- trim_scale(quantity)::text quantity, trim_scale(cost)::text cost,
- trim_scale(price)::text price, delayed,"tradeTime","quotedAt",
- round(quantity*cost,2)::text invested,round(quantity*price,2)::text value,
- round(quantity*(price-cost),2)::text gain
- FROM expense_tracker.holding WHERE "userId"=$1 ORDER BY currency,symbol,id`,
+      `WITH positions AS (
+         SELECT min(id) AS id, "accountId", symbol, kind, currency,
+                sum(quantity) AS units, sum(quantity * cost) AS basis,
+                jsonb_agg(jsonb_build_object(
+                  'id', id, 'purchaseDate', "purchaseDate",
+                  'quantity', trim_scale(quantity)::text, 'cost', trim_scale(cost)::text,
+                  'invested', round(quantity * cost, 2)::text
+                ) ORDER BY "purchaseDate" DESC NULLS LAST, id DESC) AS purchases
+         FROM expense_tracker.holding
+         WHERE "userId" = $1
+         GROUP BY "accountId", symbol, kind, currency
+       ), quotes AS (
+         SELECT DISTINCT ON (symbol, currency) symbol, currency, price, delayed, "tradeTime", "quotedAt"
+         FROM expense_tracker.holding
+         WHERE "userId" = $1 AND price IS NOT NULL
+         ORDER BY symbol, currency, "quotedAt" DESC NULLS LAST, id DESC
+       )
+       SELECT id, "accountId", symbol, kind, currency, purchases,
+              trim_scale(units)::text AS quantity,
+              trim_scale(round(basis / units, 8))::text AS cost,
+              trim_scale(price)::text AS price, delayed, "tradeTime", "quotedAt",
+              round(basis, 2)::text AS invested, round(units * price, 2)::text AS value,
+              round(units * price - basis, 2)::text AS gain
+       FROM positions LEFT JOIN quotes USING (symbol, currency)
+       ORDER BY currency, symbol, id`,
       [user],
     );
     return success({ holdings, connected: this.provider.enabled(user) });
   }
   @Post() add(
     @CurrentUser() user: number,
-    @Body(validate(holding)) input: Holding,
+    @Body(validate(holding.extend({ purchaseDate: day }))) input: Holding,
   ) {
     return this.save(user, input);
   }
@@ -91,21 +118,28 @@ class PortfolioController {
       h.currency,
       h.quantity,
       h.cost,
+      h.purchaseDate,
     ];
     if (!key) {
       const [row] = await this.db.query(
-        `INSERT INTO expense_tracker.holding ("userId","accountId",symbol,kind,currency,quantity,cost) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+        `INSERT INTO expense_tracker.holding ("userId","accountId",symbol,kind,currency,quantity,cost,"purchaseDate",price,delayed,"tradeTime","quotedAt")
+         SELECT $1,$2,$3::varchar,$4,$5,$6,$7,$8,q.price,q.delayed,q."tradeTime",q."quotedAt"
+         FROM (SELECT 1) seed LEFT JOIN (
+           SELECT price,delayed,"tradeTime","quotedAt" FROM expense_tracker.holding
+           WHERE "userId"=$1 AND symbol=$3::varchar AND currency=$5 AND price IS NOT NULL
+           ORDER BY "quotedAt" DESC NULLS LAST LIMIT 1
+         ) q ON true RETURNING id`,
         args,
       );
       return success(row, 201);
     }
     const [, count] = await this.db.query(
-      `UPDATE expense_tracker.holding SET "accountId"=$2,symbol=$3::varchar,kind=$4,currency=$5,quantity=$6,cost=$7,
+      `UPDATE expense_tracker.holding SET "accountId"=$2,symbol=$3::varchar,kind=$4,currency=$5,quantity=$6,cost=$7,"purchaseDate"=$8,
  price=CASE WHEN symbol=$3::varchar AND currency=$5 THEN price END,
  delayed=CASE WHEN symbol=$3::varchar AND currency=$5 THEN delayed END,
  "tradeTime"=CASE WHEN symbol=$3::varchar AND currency=$5 THEN "tradeTime" END,
  "quotedAt"=CASE WHEN symbol=$3::varchar AND currency=$5 THEN "quotedAt" END
- WHERE "userId"=$1 AND id=$8`,
+ WHERE "userId"=$1 AND id=$9`,
       [...args, key],
     );
     if (!count) throw new NotFoundException('Holding not found');
