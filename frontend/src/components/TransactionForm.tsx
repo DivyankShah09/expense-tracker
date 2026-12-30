@@ -1,3 +1,4 @@
+import { BudgetPreview } from "../pages/budgets/BudgetSummary";
 import { IncomeSourceField } from "./IncomeSourceField";
 import { AccountEditor, AccountOptions } from "./AccountEditor";
 import { useInstitutions } from "../hooks/accounts";
@@ -26,6 +27,17 @@ export function TransactionForm({ income = false }: { income?: boolean }) {
     title = (id ? "Edit " : "Add ") + type;
   const back = income ? "/list-all-incomes" : "/list-all-expenses";
   const data = query.data;
+  const [preview, setPreview] = useState<{
+    period: string;
+    category: string;
+    amount: number;
+  }>();
+  const original = data && "category" in data ? data : undefined;
+  const budgetFields = preview ?? {
+    period: (data?.date || today()).slice(0, 7),
+    category: original?.category || "",
+    amount: data?.amount || 0,
+  };
   const selected = picked ?? String(data?.accountId ?? "");
   if (id && query.isLoading) return <Loading />;
   if (id && !data)
@@ -81,7 +93,25 @@ export function TransactionForm({ income = false }: { income?: boolean }) {
           </span>
           <h1>{title}</h1>
         </div>
-        <form key={id || type} onSubmit={submit}>
+        <form
+          key={id || type}
+          onSubmit={submit}
+          onChange={(e) => {
+            if (
+              income ||
+              !["category", "date", "amount"].includes(
+                (e.target as HTMLInputElement).name,
+              )
+            )
+              return;
+            const fields = new FormData(e.currentTarget);
+            setPreview({
+              period: String(fields.get("date")).slice(0, 7),
+              category: String(fields.get("category")),
+              amount: Number(fields.get("amount")),
+            });
+          }}
+        >
           <label className="amount">
             Amount
             <span>
@@ -177,6 +207,18 @@ export function TransactionForm({ income = false }: { income?: boolean }) {
               </button>
             )}
           </div>
+          {!income && !recurring && (
+            <>
+              <BudgetPreview {...budgetFields} original={original} />
+              {selected && (
+                <BudgetPreview
+                  {...budgetFields}
+                  original={original}
+                  account={selected}
+                />
+              )}
+            </>
+          )}
           <label>
             Description
             <textarea

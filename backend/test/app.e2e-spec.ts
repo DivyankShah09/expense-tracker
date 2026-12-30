@@ -1,3 +1,4 @@
+import { BudgetsModule } from '../src/budgets/budgets.module';
 import { TransfersModule } from '../src/transfers/transfers.module';
 import { InstitutionsModule } from '../src/institutions/institutions.module';
 import { Test } from '@nestjs/testing';
@@ -68,6 +69,7 @@ beforeAll(async () => {
       }),
       AuthModule,
       InstitutionsModule,
+      BudgetsModule,
       TransfersModule,
       ExpenseModule,
       IncomeModule,
@@ -163,6 +165,78 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await app?.close();
+});
+it('isolates monthly budgets, rolls unused funds forward and preserves posted expenses', async () => {
+  await db.query(readFileSync('migrations/budgets.sql', 'utf8'));
+  const jan = '/budgets?period=2032-01',
+    feb = '/budgets?period=2032-02';
+  const get = async (url: string) =>
+    (await api().get(url).set('Authorization', a).expect(200)).body.data;
+  const data = {
+    category: 'grocery',
+    amount: 100,
+    repeating: true,
+    rollover: true,
+  };
+  await api().get(jan).expect(401);
+  await api()
+    .get('/budgets?period=2032-13')
+    .set('Authorization', a)
+    .expect(400);
+  await api()
+    .post(jan)
+    .set('Authorization', a)
+    .send({ ...data, amount: -1 })
+    .expect(400);
+  const created = await api()
+    .post(jan)
+    .set('Authorization', a)
+    .send(data)
+    .expect(201);
+  const key = created.body.data.id;
+  await api().post(jan).set('Authorization', a).send(data).expect(409);
+  await api()
+    .delete('/budgets/' + key + '?period=2032-01')
+    .set('Authorization', b)
+    .expect(404);
+  const e = await api()
+    .post('/expenses')
+    .set('Authorization', a)
+    .send({ ...expense, date: '2032-01-31' })
+    .expect(201);
+  expect((await get(jan)).spent).toBe(22.35);
+  expect((await get(feb)).budgets[0].carried).toBe(77.65);
+  await api()
+    .patch('/budgets/' + key + '?period=2032-02')
+    .set('Authorization', a)
+    .send({ amount: 125, rollover: true })
+    .expect(200);
+  expect((await get(jan)).budgets[0].amount).toBe(100);
+  expect((await get(feb)).budgets[0].amount).toBe(125);
+  expect((await get('/budgets?period=2032-03')).budgets[0]).toMatchObject({
+    amount: 100,
+    carried: 202.65,
+  });
+  await api()
+    .post(jan)
+    .set('Authorization', a)
+    .send({ category: null, amount: 500 })
+    .expect(201);
+  const copy = await api()
+    .post('/budgets/copy?period=2032-02')
+    .set('Authorization', a)
+    .send({})
+    .expect(201);
+  expect(copy.body.data.copied).toBe(1);
+  await api()
+    .delete('/budgets/' + key + '?period=2032-01')
+    .set('Authorization', a)
+    .expect(200);
+  expect((await get(jan)).spent).toBe(22.35);
+  await api()
+    .delete('/expenses/' + e.body.data.id)
+    .set('Authorization', a)
+    .expect(200);
 });
 it('protects profiles and rejects unknown or sensitive registration fields', async () => {
   await api().get('/users/me').expect(401);
@@ -910,6 +984,64 @@ it('posts account transfers atomically, enforces ownership and reverses correcti
   expect(
     await Promise.all(['/incomes', '/expenses'].map((p) => list(p))),
   ).toEqual(before);
+});
+it('scopes card budgets to the owner and counts purchases but excludes payments', async () => {
+  const create = async (name: string, type: string) =>
+    (
+      await api()
+        .post('/institutions')
+        .set('Authorization', a)
+        .send({ name, account: { name, type, openingBalance: 0 } })
+        .expect(201)
+    ).body.data.account.id;
+  const bank = await create('Budget bank', 'Chequing');
+  const card = await create('Budget card', 'Credit card');
+  const path = '/budgets?period=2033-01&accountId=' + card;
+  const settings = { amount: 50, category: null, repeating: true };
+  await api().post(path).set('Authorization', b).send(settings).expect(400);
+  await api().get(path).set('Authorization', b).expect(400);
+  const response = await api()
+    .post(path)
+    .set('Authorization', a)
+    .send(settings)
+    .expect(201);
+  const date = '2033-01-15';
+  await api()
+    .post('/expenses')
+    .set('Authorization', a)
+    .send({ ...expense, date, accountId: bank })
+    .expect(201);
+  await api()
+    .post('/expenses')
+    .set('Authorization', a)
+    .send({ ...expense, date, accountId: card })
+    .expect(201);
+  await api()
+    .post('/account-transfers')
+    .set('Authorization', a)
+    .send({
+      kind: 'payment',
+      date,
+      amount: 10,
+      fromAccountId: bank,
+      toAccountId: card,
+    })
+    .expect(201);
+  const get = async (url: string) =>
+    (await api().get(url).set('Authorization', a).expect(200)).body.data;
+  expect((await get(path)).spent).toBe(22.35);
+  expect((await get('/budgets?period=2033-01')).spent).toBe(44.7);
+  const key = response.body.data.id;
+  await api()
+    .delete(
+      '/budgets/' + key + '?period=2033-02&accountId=' + card + '&future=true',
+    )
+    .set('Authorization', a)
+    .expect(200);
+  expect((await get(path)).budgets).toHaveLength(1);
+  expect((await get(path.replace('2033-01', '2033-03'))).budgets).toHaveLength(
+    0,
+  );
 });
 it('rotates the cookie once, denies cross-origin refresh, and revokes access on logout', async () => {
   const old = cookie(second);

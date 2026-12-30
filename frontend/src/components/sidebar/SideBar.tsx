@@ -1,6 +1,7 @@
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
+  Goal,
   Landmark,
   Globe,
   ArrowUpRight,
@@ -17,6 +18,7 @@ import { Brand, ThemeToggle } from "../ui";
 const menu = [
   { path: "/dashboard", label: "Overview", icon: LayoutDashboard },
   { path: "/list-all-expenses", label: "Expenses", icon: ArrowUpRight },
+  { path: "/budgets", label: "Budgets", icon: Goal },
   { path: "/list-all-incomes", label: "Income", icon: ArrowDownLeft },
   { path: "/recurring-expenses", label: "Recurring", icon: Repeat2 },
   { path: "/transfers", label: "Foreign Transfers", icon: Globe },

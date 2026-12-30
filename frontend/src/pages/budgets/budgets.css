@@ -1,0 +1,172 @@
+.budget-grid,
+.budget-cards {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(290px, 1fr) minmax(0, 2fr);
+}
+.budget-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(350px, 100%), 1fr));
+}
+.budget-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 22px 0 16px;
+}
+.budget-tools input,
+.budget-tools select {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+.budget-tools h2,
+.budget-tools select[aria-label="Budget account"] {
+  margin-right: auto;
+}
+.budget-hero {
+  background: #075748;
+  color: white;
+  display: grid;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.budget-hero .icon,
+.budget-spent,
+.budget-hero small {
+  color: #dbf9ee;
+}
+.budget-hero .icon:hover {
+  background: #ffffff20;
+}
+.budget-ring {
+  display: grid;
+  place-items: center;
+  width: 146px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  margin: 6px auto;
+}
+.budget-ring > div {
+  border-radius: 50%;
+  background: #075748;
+  width: 86%;
+  aspect-ratio: 1;
+  display: grid;
+  place-content: center;
+  text-align: center;
+}
+.budget-ring strong,
+.budget-left strong {
+  font-size: 22px;
+  letter-spacing: -0.04em;
+}
+.budget-left {
+  padding-top: 12px;
+  border-top: 1px solid #ffffff40;
+}
+.budget-plot {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+.budget-plot .split,
+.budget-card {
+  font-size: 14px;
+}
+.budget-key {
+  display: flex;
+  gap: 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.budget-key span:before {
+  display: inline-block;
+  content: "";
+  background: #16aa83;
+  border-radius: 3px;
+  width: 10px;
+  height: 10px;
+  margin-right: 7px;
+}
+.budget-key span + span:before {
+  background: #9c80f5;
+}
+.budget-card,
+.budget-modal form,
+.budget-preview {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+.budget-card .split,
+.budget-plot .split,
+.budget-tools .actions {
+  flex-wrap: wrap;
+}
+.budget-card small,
+.budget-line small {
+  display: block;
+  color: var(--muted);
+}
+.budget-track {
+  height: 9px;
+  border-radius: 9px;
+  background: var(--soft);
+  overflow: hidden;
+}
+.budget-track div {
+  height: 100%;
+  border-radius: inherit;
+  background: #12ac83;
+}
+.budget-track[data-state="On track"] div {
+  background: #598cdf;
+}
+.budget-track[data-state="Near limit"] div,
+.budget-track[data-state="Limit reached"] div {
+  background: #e49727;
+}
+.budget-track[data-state="Over budget"] div {
+  background: var(--red);
+}
+.budget-red,
+.budget-modal [role="alert"] {
+  color: var(--red);
+}
+.budget-modal {
+  width: 490px;
+  max-width: 94vw;
+  max-height: 90dvh;
+}
+.budget-line {
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.budget-widget {
+  display: block;
+  margin: 18px 0;
+  font-size: 14px;
+}
+.budget-widget .budget-track {
+  margin: 12px 0;
+}
+.budget-preview {
+  background: var(--soft);
+  border-radius: 14px;
+  padding: 15px;
+  font-size: 14px;
+  gap: 6px;
+}
+@media (max-width: 960px) {
+  .budget-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .budget-tools h2 {
+    width: 100%;
+  }
+}

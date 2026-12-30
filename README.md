@@ -125,7 +125,7 @@ Linked accounts must be unlinked before deletion.
 1. Use Node 22.12 or later in the Node 22 series. From `backend/`, run `npm ci`.
 2. In a fresh Supabase project, run [supabase.sql](backend/sql/supabase.sql)
    in SQL Editor as the database owner. It creates the private `expense_tracker`
-   schema, twelve tables, indexes and ten categories. It includes password recovery.
+   schema, tables, indexes and ten categories. It includes password recovery.
    You can rerun it without dropping records. It does not migrate existing data or
    alter pre-existing tables to match new definitions.
 3. Open **Connect** and copy the **Session pooler** URI (port 5432). Use the
@@ -293,3 +293,21 @@ Run `npm test -- --runInBand password-recovery` in backend and
 `CI=true npm test -- --runInBand forgotPassword` in frontend. For a delivery
 check, use a test mailbox, request a link, set a new password, then verify
 login and the change notification. Reopening a used link must fail on submission.
+
+
+### Monthly budgets
+
+For existing databases apply [budgets.sql](backend/migrations/budgets.sql) once in
+the Supabase SQL editor before starting the new API. Fresh installs already include
+the table in [supabase.sql](backend/sql/supabase.sql). The migration adds an
+owner-scoped budget table and indexes and leaves existing transactions unchanged.
+
+For local development start the backend with `npm run start:dev` from
+`backend/`. In `frontend/` run `REACT_APP_BACKEND_URL=http://localhost:8000 npm start`
+to use that API instead of the hosted deployment.
+
+- Open **Budgets**, choose the month and account, then set an overall limit or a category limit in CAD. All accounts and individual accounts have independent plans.
+- Purchases count when posted as expenses. Transfers, card payments and pending recurring expenses are excluded.
+- A monthly rule continues until the next scheduled rule. A single-month change or skip overrides the series for that month only. Copying the previous month fills missing limits without changing existing ones.
+- Rollover applies to consecutive months with rollover enabled for the same account and category. Overspending never carries forward. Historical expense corrections recalculate unused funds.
+- Thresholds control in-app warnings. Saving an expense is always allowed. Click a category name or Total spent to review posted expenses.

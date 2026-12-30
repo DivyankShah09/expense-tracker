@@ -1,3 +1,4 @@
+import { BudgetSummary } from "../budgets/BudgetSummary";
 import { accountMatcher, useInstitutions } from "../../hooks/accounts";
 import { AccountFilter } from "../../components/AccountEditor";
 import { useState } from "react";
@@ -217,6 +218,10 @@ export default function Dashboard() {
               </section>
             ))}
           </div>
+          <BudgetSummary
+            period={(year || current) + "-" + (month || today().slice(5, 7))}
+            account={account}
+          />
           {banks.isError ? (
             <Empty title="Could not load balances">
               <button className="text-link" onClick={() => banks.refetch()}>
