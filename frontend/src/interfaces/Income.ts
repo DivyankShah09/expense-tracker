@@ -1,10 +1,6 @@
-export interface Income {
-  id?: number;
+import type { Transaction } from "./Transaction";
+
+export interface Income extends Transaction {
   sourceId?: number | null;
   sourceName?: string | null;
-  accountId?: number | null;
-  title: string;
-  description: string;
-  amount: number;
-  date: string;
 }

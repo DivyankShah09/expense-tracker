@@ -11,10 +11,8 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { Income } from "../interfaces/Income";
-import { useGetExpenses } from "../hooks/expense/getExpenseHook";
-import { useGetIncomes } from "../hooks/income/getIncomeHook";
-import { useDeleteExpense } from "../hooks/expense/deleteExpenseHook";
-import { useDeleteIncome } from "../hooks/income/deleteIncomeHook";
+import { useTransactions, useDeleteTransaction } from "../hooks/transactions";
+
 import { toast } from "react-toastify";
 import { ExpenseCategoryEnum } from "../enums/expenseCategoryEnum";
 import {
@@ -42,14 +40,14 @@ export function Activity({
 }) {
   const names = accountNames(useInstitutions().data);
   const [selected, select] = useState<Entry>();
-  const income = useDeleteIncome(),
-    expense = useDeleteExpense();
+  const deletion = useDeleteTransaction();
   async function remove() {
     if (!selected?.id) return;
     try {
-      await (selected.category ? expense : income).mutateAsync(
-        String(selected.id),
-      );
+      await deletion.mutateAsync({
+        kind: selected.category ? "expenses" : "incomes",
+        id: selected.id,
+      });
       toast.success("Transaction deleted");
       select(undefined);
     } catch (error) {
@@ -117,7 +115,7 @@ export function Activity({
           }
           onClose={() => select(undefined)}
           onConfirm={remove}
-          busy={income.isPending || expense.isPending}
+          busy={deletion.isPending}
         />
       )}
     </div>
@@ -134,11 +132,10 @@ export function History({ income = false }: { income?: boolean }) {
     [category, setCategory] = useState(""),
     [max, setMax] = useState(""),
     [page, setPage] = useState(0);
-  const expenses = useGetExpenses(undefined, !income),
-    incomes = useGetIncomes(undefined, income);
-  const query = income ? incomes : expenses;
-  const entries: Entry[] = query.data?.data || [];
+  const query = useTransactions(income ? "incomes" : "expenses");
+  const entries: Entry[] = query.data || [];
   const matchesAccount = accountMatcher(banks.data || [], account);
+  const term = search.trim().toLowerCase();
   const filtered = entries.filter(
     (r) =>
       matchesAccount(r.accountId) &&
@@ -148,7 +145,7 @@ export function History({ income = false }: { income?: boolean }) {
       (!max || r.amount <= Number(max)) &&
       (r.title + " " + r.description + " " + (r.sourceName || ""))
         .toLowerCase()
-        .includes(search.toLowerCase().trim()),
+        .includes(term),
   );
   const last = Math.max(0, Math.ceil(filtered.length / 12) - 1),
     index = Math.min(page, last);

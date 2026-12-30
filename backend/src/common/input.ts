@@ -28,12 +28,13 @@ export function validate(schema: z.ZodTypeAny): PipeTransform {
   };
 }
 
+export const recordId = z.number().int().positive().max(2147483647);
 export const id = validate(
   z
     .string()
     .regex(/^[1-9]\d*$/)
     .transform(Number)
-    .pipe(z.number().int().max(2147483647)),
+    .pipe(recordId),
 );
 const text = (limit: number) => z.string().trim().min(1).max(limit);
 export const email = z.string().trim().max(254).email();
@@ -82,12 +83,12 @@ const transaction = z
         'Use at most two decimal places',
       ),
     date: day,
-    accountId: z.number().int().positive().max(2147483647).nullish(),
+    accountId: recordId.nullish(),
   })
   .strict();
 export const sourceInput = z.object({ name: text(80) }).strict();
 export const income = transaction.extend({
-  sourceId: z.number().int().positive().max(2147483647).nullish(),
+  sourceId: recordId.nullish(),
 });
 export const expense = transaction.extend({ category: text(60) });
 export const recurring = expense.extend({

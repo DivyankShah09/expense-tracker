@@ -9,7 +9,7 @@ import {
   YAxis,
 } from "recharts";
 import type { Income } from "../../interfaces/Income";
-import { money } from "../../components/ui";
+import { compactMoneyFromCents, money } from "../../components/ui";
 import { monthlyIncome } from "./monthlyIncome";
 import "./incomeChart.css";
 
@@ -18,10 +18,6 @@ const axis = {
   axisLine: false,
   tick: { fill: "var(--muted)", fontSize: 12 },
 };
-const compact = new Intl.NumberFormat("en-CA", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
 export default function IncomeChart({ entries }: { entries: Income[] }) {
   const [narrow, setNarrow] = useState(false);
   const [picked, pick] = useState("");
@@ -85,7 +81,7 @@ export default function IncomeChart({ entries }: { entries: Income[] }) {
               <YAxis
                 {...axis}
                 width={54}
-                tickFormatter={(v) => "$" + compact.format(v / 100)}
+                tickFormatter={compactMoneyFromCents}
               />
               <Tooltip
                 cursor={{ fill: "var(--soft)" }}

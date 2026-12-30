@@ -9,8 +9,8 @@ import {
   CalendarDays,
   ArrowRight,
 } from "lucide-react";
-import { useGetExpenses } from "../../hooks/expense/getExpenseHook";
-import { useGetIncomes } from "../../hooks/income/getIncomeHook";
+import { useTransactions } from "../../hooks/transactions";
+
 import { displayName } from "../../utils/api";
 import {
   AddLink,
@@ -36,8 +36,8 @@ export default function Dashboard() {
   const selectedYear = year || undefined;
   const minDate = year ? year + "-01-01" : undefined;
   const maxDate = year ? year + "-12-31" : undefined;
-  const expenses = useGetExpenses(selectedYear),
-    incomes = useGetIncomes(selectedYear);
+  const expenses = useTransactions("expenses", selectedYear),
+    incomes = useTransactions("incomes", selectedYear);
   const [account, setAccount] = useState("");
   const banks = useInstitutions(true);
   const matchesAccount = accountMatcher(banks.data || [], account);
@@ -45,10 +45,10 @@ export default function Dashboard() {
     matchesAccount(r.accountId) &&
     (!start || r.date >= start) &&
     (!end || r.date <= end);
-  const periodExpenses = (expenses.data?.data || []).filter(inRange);
+  const periodExpenses = (expenses.data || []).filter(inRange);
   const matchesMonth = (r: Entry) => !month || r.date.slice(5, 7) === month;
   const spent = periodExpenses.filter(matchesMonth),
-    earned = (incomes.data?.data || []).filter(inRange).filter(matchesMonth);
+    earned = (incomes.data || []).filter(inRange).filter(matchesMonth);
   const latest = [...spent, ...earned]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 6);
