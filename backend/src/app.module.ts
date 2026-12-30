@@ -1,3 +1,4 @@
+import { BudgetsModule } from './budgets/budgets.module';
 import { TransfersModule } from './transfers/transfers.module';
 import { InstitutionsModule } from './institutions/institutions.module';
 import { Module } from '@nestjs/common';
@@ -20,6 +21,7 @@ import { CronService } from './cron/cron.service';
     ScheduleModule.forRoot(),
     DatabaseModule,
     InstitutionsModule,
+    BudgetsModule,
     TransfersModule,
     UserModule,
     IncomeModule,

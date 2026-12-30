@@ -25,6 +25,7 @@ import ForgotPassword, {
 } from "./pages/authentication/forgotpassword/forgotPassword";
 import Home from "./pages/home/Home";
 
+const Budgets = lazy(() => import("./pages/budgets/Budgets"));
 const Transfers = lazy(() => import("./pages/transfers/Transfers"));
 const Dashboard = lazy(() => import("./pages/dashboard/dashboard"));
 function ScrollReset() {
@@ -51,6 +52,7 @@ function App() {
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route element={<PrivateRoutes />}>
+            <Route path="/budgets" element={<Budgets />} />
             <Route path="/transfers" element={<Transfers />} />
             <Route path="/accounts" element={<Accounts />} />
             <Route path="/add-income" element={<AddIncome />} />
