@@ -317,20 +317,21 @@ to use that API instead of the hosted deployment.
 If the portfolio tables already exist, apply [portfolio-purchases.sql](backend/migrations/portfolio-purchases.sql)
 before updating the backend. Existing holdings become undated opening positions.
 For a database without portfolios use [portfolio.sql](backend/migrations/portfolio.sql).
+After either path, run [portfolio-cash.sql](backend/migrations/portfolio-cash.sql) and then [portfolio-sales.sql](backend/migrations/portfolio-sales.sql) before deploying the API. These require stored account balances.
+For an existing installation also run [portfolio-symbols.sql](backend/migrations/portfolio-symbols.sql) before deploying. This creates the Questrade listing cache.
 Fresh installations include these changes in [the full schema](backend/sql/supabase.sql).
 
-In **Portfolio** choose **Add purchase**. Enter the exact ticker (for example
+In **Portfolio** choose **Add purchase**. Search Questrade by ticker or the start of a word in a company or fund name. Select a listing with the correct exchange and currency. Review the suggested type, especially for funds listed as stocks. The last trade is for reference only. **Enter manually** lets you bypass search. Enter the exact ticker (for example
 `VFV.TO` or `AMD`), asset type, trading currency, date, units bought and price
 per unit. Use the button on an existing position to prefill the security and account.
 Expand the purchase count to review, correct or remove individual entries.
 If you replace an opening position with historical purchases, remove the opening
 position to avoid counting the same units twice.
 
-Purchases are grouped by account, ticker, type and currency. Average cost is
-total purchase cost divided by total units. Unrealized gain uses the latest
-available price times total units minus total purchase cost. Adding or removing
-a purchase never moves cash, places a trade or changes expenses.
-Keep account balances cash-only if you want to compare cash with invested assets.
+Use **Sell** on a position to record a completed trade. Enter the date, units and net CAD received. USD trades also require the total USD sale value. Linked accounts receive only the CAD proceeds. Sales are excluded from income and budgets. Expand the history to undo a sale, including after closing a position.
+
+Trades are grouped by account, ticker, type and currency. Sales remove the average cost of the units sold at the time of sale. Trades on the same day use entry order. Average cost is the remaining cost basis divided by remaining units. Unrealized gain uses the latest
+available price times remaining units minus remaining cost basis. For USD trades enter the USD total or unit price and the actual CAD charge including conversion fees. Cost and gains stay in the trading currency. New linked purchases deduct the CAD charge (units × price rounded to cents for CAD trades). Edits reverse the original debit and apply the correction. Deleting restores cash. Earlier records remain excluded to avoid double counting. Unassigned purchases do not change cash until linked. No trade is placed and spending is unchanged.
 
 #### Optional personal market data
 

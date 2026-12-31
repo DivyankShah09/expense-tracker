@@ -1,3 +1,5 @@
+import { TradeRow } from "./TradeRow";
+import type { AccountTrade } from "../hooks/transactions";
 import { accountMatcher } from "../hooks/accounts";
 import { AccountFilter } from "./AccountEditor";
 import { useInstitutions, accountNames } from "../hooks/accounts";
@@ -35,7 +37,7 @@ export function Activity({
   rows,
   empty = "No transactions yet",
 }: {
-  rows: Entry[];
+  rows: (Entry | AccountTrade)[];
   empty?: string;
 }) {
   const names = accountNames(useInstitutions().data);
@@ -57,52 +59,67 @@ export function Activity({
   if (!rows.length) return <Empty title={empty} />;
   return (
     <div className="rows">
-      {rows.map((row) => (
-        <div className="transaction" key={(row.category ? "e" : "i") + row.id}>
-          <CategoryIcon name={row.category} />
-          <div className="row-name">
-            <strong>{row.title}</strong>
-            <small>
-              {row.sourceName && row.sourceName + " · "}
-              {row.description}
-            </small>
-            {row.accountId && (
-              <small
-                className="source-account"
-                title={names.get(row.accountId)}
-              >
-                {names.get(row.accountId)}
+      {rows.map((row) =>
+        "asset" in row ? (
+          <TradeRow
+            key={"trade" + row.id}
+            trade={row}
+            account={names.get(row.accountId)}
+            overview
+          />
+        ) : (
+          <div
+            className="transaction"
+            key={(row.category ? "e" : "i") + row.id}
+          >
+            <CategoryIcon name={row.category} />
+            <div className="row-name">
+              <strong>{row.title}</strong>
+              <small>
+                {row.sourceName && row.sourceName + " · "}
+                {row.description}
               </small>
-            )}
+              {row.accountId && (
+                <small
+                  className="source-account"
+                  title={names.get(row.accountId)}
+                >
+                  {names.get(row.accountId)}
+                </small>
+              )}
+            </div>
+            <span className="row-cat">
+              {row.category ? labelOf(row.category) : "Income"}
+            </span>
+            <time>{dateLabel(row.date)}</time>
+            <strong className={"row-price " + (row.category ? "" : "positive")}>
+              {row.category ? "−" : "+"}
+              {money(row.amount)}
+            </strong>
+            <div className="row-actions">
+              <Link
+                className="icon"
+                aria-label={"Edit " + row.title}
+                to={
+                  "/edit-" +
+                  (row.category ? "expense" : "income") +
+                  "/" +
+                  row.id
+                }
+              >
+                <Pencil />
+              </Link>
+              <button
+                className="icon trash"
+                aria-label={"Delete " + row.title}
+                onClick={() => select(row)}
+              >
+                <Trash2 />
+              </button>
+            </div>
           </div>
-          <span className="row-cat">
-            {row.category ? labelOf(row.category) : "Income"}
-          </span>
-          <time>{dateLabel(row.date)}</time>
-          <strong className={"row-price " + (row.category ? "" : "positive")}>
-            {row.category ? "−" : "+"}
-            {money(row.amount)}
-          </strong>
-          <div className="row-actions">
-            <Link
-              className="icon"
-              aria-label={"Edit " + row.title}
-              to={
-                "/edit-" + (row.category ? "expense" : "income") + "/" + row.id
-              }
-            >
-              <Pencil />
-            </Link>
-            <button
-              className="icon trash"
-              aria-label={"Delete " + row.title}
-              onClick={() => select(row)}
-            >
-              <Trash2 />
-            </button>
-          </div>
-        </div>
-      ))}
+        ),
+      )}
       {selected && (
         <Confirm
           title="Delete transaction?"

@@ -82,14 +82,14 @@ export function PageTitle({
   children,
 }: {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   children?: ReactNode;
 }) {
   return (
     <header className="page-title">
       <div>
         <h1>{title}</h1>
-        <p>{subtitle}</p>
+        {subtitle && <p>{subtitle}</p>}
       </div>
       <div className="actions">{children}</div>
     </header>

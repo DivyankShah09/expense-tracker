@@ -1,3 +1,5 @@
+import { TradeRow } from "../../components/TradeRow";
+import { useAccountTrades } from "../../hooks/transactions";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
@@ -270,6 +272,7 @@ export function AccountTransfers({
     [kind, choose] = useState(""),
     [page, go] = useState(0);
   const names = accountNames(banks);
+  const trades = useAccountTrades();
   const history = useQuery({
     queryKey: [path, currentUser()],
     queryFn: async () =>
@@ -286,13 +289,17 @@ export function AccountTransfers({
       toast.error(e.message);
     },
   });
-  const rows = (history.data || []).filter(
-    (t) =>
-      (!kind || kind === t.kind) &&
-      (!account ||
-        !names.has(+account) ||
-        [t.fromAccountId, t.toAccountId].includes(+account)),
-  );
+  const rows = [...(history.data || []), ...(trades.data || [])]
+    .filter(
+      (t) =>
+        (!kind || kind === t.kind) &&
+        (!account ||
+          !names.has(+account) ||
+          ("asset" in t
+            ? t.accountId === +account
+            : [t.fromAccountId, t.toAccountId].includes(+account))),
+    )
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
   const last = Math.max(0, Math.ceil(rows.length / 10) - 1),
     index = Math.min(page, last);
   const route = (t: Transfer) => {
@@ -306,7 +313,7 @@ export function AccountTransfers({
   return (
     <section className="panel movements">
       <div className="split">
-        <h2>Transfers & payments</h2>
+        <h2>Account transactions</h2>
         <small>{rows.length} records</small>
       </div>
       <div className="movement-fields">
@@ -332,7 +339,9 @@ export function AccountTransfers({
               go(0);
             }}
           >
-            <option value="">All transfers</option>
+            <option value="">All transactions</option>
+            <option value="purchase">Investment purchases</option>
+            <option value="sale">Investment sales</option>
             {Object.entries(types).map(([key, t]) => (
               <option key={key} value={key}>
                 {t.label}
@@ -341,7 +350,12 @@ export function AccountTransfers({
           </select>
         </label>
       </div>
-      {history.isLoading ? (
+      {trades.isError && (
+        <button className="text-link" onClick={() => trades.refetch()}>
+          Retry loading investment transactions
+        </button>
+      )}
+      {history.isLoading || trades.isLoading ? (
         <Loading />
       ) : history.isError ? (
         <button className="text-link" onClick={() => history.refetch()}>
@@ -349,12 +363,20 @@ export function AccountTransfers({
         </button>
       ) : !rows.length ? (
         <p>
-          {history.data?.length
-            ? "No matching transfers"
-            : "No account transfers yet"}
+          {history.data?.length || trades.data?.length
+            ? "No matching transactions"
+            : "No account transactions yet"}
         </p>
       ) : (
         rows.slice(index * 10, index * 10 + 10).map((t) => {
+          if ("asset" in t)
+            return (
+              <TradeRow
+                key={"trade" + t.id}
+                trade={t}
+                account={names.get(t.accountId)}
+              />
+            );
           const Icon = types[t.kind].icon;
           return (
             <article key={t.id} className="movement">

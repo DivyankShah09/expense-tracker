@@ -10,7 +10,7 @@ import {
   CalendarDays,
   ArrowRight,
 } from "lucide-react";
-import { useTransactions } from "../../hooks/transactions";
+import { useTransactions, useAccountTrades } from "../../hooks/transactions";
 
 import { displayName } from "../../utils/api";
 import {
@@ -42,15 +42,21 @@ export default function Dashboard() {
   const [account, setAccount] = useState("");
   const banks = useInstitutions(true);
   const matchesAccount = accountMatcher(banks.data || [], account);
-  const inRange = (r: Entry) =>
+  const trades = useAccountTrades(selectedYear);
+  const inRange = (r: Pick<Entry, "date" | "accountId">) =>
     matchesAccount(r.accountId) &&
     (!start || r.date >= start) &&
     (!end || r.date <= end);
   const periodExpenses = (expenses.data || []).filter(inRange);
-  const matchesMonth = (r: Entry) => !month || r.date.slice(5, 7) === month;
+  const matchesMonth = (r: Pick<Entry, "date">) =>
+    !month || r.date.slice(5, 7) === month;
   const spent = periodExpenses.filter(matchesMonth),
     earned = (incomes.data || []).filter(inRange).filter(matchesMonth);
-  const latest = [...spent, ...earned]
+  const latest = [
+    ...spent,
+    ...earned,
+    ...(trades.data ?? []).filter(inRange).filter(matchesMonth),
+  ]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 6);
   const incoming = total(earned),
@@ -253,6 +259,11 @@ export default function Dashboard() {
                 </Link>
               </div>
             </div>
+            {trades.isError && (
+              <button className="text-link" onClick={() => trades.refetch()}>
+                Retry loading investment transactions
+              </button>
+            )}
             <Activity rows={latest} />
           </section>
         </>

@@ -56,3 +56,27 @@ export function useDeleteTransaction() {
       deleteRequest(`/${kind}/${id}`),
   });
 }
+
+export type AccountTrade = {
+  id: number;
+  accountId: number;
+  date: string;
+  symbol: string;
+  kind: "purchase" | "sale";
+  asset: "Stock" | "ETF";
+  quantity: string;
+  amountCad: string | null;
+  amountUsd: string | null;
+  unitTotal: string;
+};
+export function useAccountTrades(year?: string) {
+  return useQuery({
+    queryKey: ["account-trades", currentUser(), year],
+    queryFn: async () =>
+      (
+        await getRequest<ApiSuccessResponse<AccountTrade[]>>(
+          "/portfolio/transactions" + (year ? "?year=" + year : ""),
+        )
+      ).data.data,
+  });
+}

@@ -36,7 +36,15 @@ const prices = z.object({
     }),
   ),
 });
-type Security = { symbol: string; currency: string };
+type Security = { symbol: string; currency: string; symbolId?: number };
+const listing = z.object({
+  symbol: z.string().regex(/^[A-Z0-9][A-Z0-9.-]{0,23}$/),
+  symbolId: z.number().int().positive().max(2147483647),
+  description: z.string(),
+  listingExchange: z.string(),
+  currency: z.enum(['CAD', 'USD']),
+  securityType: z.string().regex(/^(Stock|ETF|ExchangeTradedFund)$/i),
+});
 type Quote = Security & {
   price: number;
   delayed: boolean | null;
@@ -114,12 +122,15 @@ export class Questrade {
       return next;
     });
   }
-  async quotes(user: number, holdings: Security[]): Promise<Quote[]> {
+  private async market<T>(
+    user: number,
+    run: (get: (path: string) => Promise<any>) => Promise<T>,
+  ): Promise<T> {
     if (!this.enabled(user))
       throw new ServiceUnavailableException(
         'Questrade is not configured for this portfolio.',
       );
-    if (!holdings.length) return [];
+
     try {
       let auth = await this.credentials(user);
       const get = async (path: string) => {
@@ -137,23 +148,79 @@ export class Questrade {
         if (!res.ok) throw new Error('market data');
         return res.json();
       };
-      const names = [...new Set(holdings.map((h) => h.symbol))];
+      return await run(get);
+    } catch {
+      throw new ServiceUnavailableException(
+        'Questrade market data is unavailable. Try again later.',
+      );
+    }
+  }
+
+  async search(user: number, prefix: string) {
+    return this.market(user, async (get) => {
+      const data = await get(
+        'symbols/search?prefix=' + encodeURIComponent(prefix),
+      );
+      const results = z.array(z.unknown()).parse(data.symbols ?? data.symbol);
+      const matches = results
+        .flatMap((item) => {
+          const parsed = listing.safeParse(item);
+          if (!parsed.success) return [];
+          const { securityType, listingExchange, ...s } = parsed.data;
+          const kind =
+            /ETF|ExchangeTradedFund/i.test(securityType) ||
+            /\bETF\b|exchange.traded fund/i.test(s.description)
+              ? 'ETF'
+              : 'Stock';
+          return [{ ...s, exchange: listingExchange, kind }];
+        })
+        .filter(
+          (s, i, all) =>
+            all.findIndex(
+              (x) => x.symbol === s.symbol && x.currency === s.currency,
+            ) === i,
+        )
+        .sort(
+          (a, b) =>
+            Number(b.symbol === prefix.toUpperCase()) -
+            Number(a.symbol === prefix.toUpperCase()),
+        )
+        .slice(0, 10);
+      if (matches.length)
+        await this.db.query(
+          `INSERT INTO expense_tracker.market_symbol AS m(symbol,currency,"symbolId",description,exchange)
+        SELECT symbol,currency,"symbolId",description,exchange FROM jsonb_to_recordset($1::jsonb)
+        AS r(symbol text,currency text,"symbolId" integer,description text,exchange text)
+        ON CONFLICT (symbol,currency) DO UPDATE SET "symbolId"=excluded."symbolId", description=excluded.description, exchange=excluded.exchange, updated=now()
+        WHERE m.updated < now()-interval '1 day' OR m."symbolId"<>excluded."symbolId"`,
+          [JSON.stringify(matches)],
+        );
+      return matches;
+    });
+  }
+
+  async quotes(user: number, holdings: Security[]): Promise<Quote[]> {
+    return this.market(user, async (get) => {
       const result: Quote[] = [];
-      for (let i = 0; i < names.length; i += 40) {
-        const batch = names.slice(i, i + 40);
-        const matches = symbols
-          .parse(
-            await get(
-              'symbols?names=' + batch.map(encodeURIComponent).join(','),
-            ),
-          )
-          .symbols.filter(
-            (s) =>
-              batch.includes(s.symbol) &&
-              holdings.some(
-                (h) => h.symbol === s.symbol && h.currency === s.currency,
-              ),
-          );
+      for (let i = 0; i < holdings.length; i += 40) {
+        const batch = holdings.slice(i, i + 40);
+        const names = batch.filter((h) => !h.symbolId).map((h) => h.symbol);
+        const resolved = names.length
+          ? symbols
+              .parse(
+                await get(
+                  'symbols?names=' + names.map(encodeURIComponent).join(','),
+                ),
+              )
+              .symbols.filter(
+                (s) =>
+                  names.includes(s.symbol) &&
+                  batch.some(
+                    (h) => h.symbol === s.symbol && h.currency === s.currency,
+                  ),
+              )
+          : [];
+        const matches = [...batch.filter((h) => h.symbolId), ...resolved];
         if (!matches.length) continue;
         const rows = prices.parse(
           await get(
@@ -176,10 +243,6 @@ export class Questrade {
         }
       }
       return result;
-    } catch {
-      throw new ServiceUnavailableException(
-        'Questrade could not refresh prices. Check the connection or try again later.',
-      );
-    }
+    });
   }
 }

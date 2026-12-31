@@ -217,7 +217,8 @@ export default function Accounts() {
       )}
       <p className="note">
         Balances include the opening balance and linked income, expenses and
-        account transfers. Card purchases increase the amount owed.
+        account transfers, and investment purchases and sales. Card purchases
+        increase the amount owed.
       </p>
       {banks.data?.some((b) => b.accounts.length) && (
         <AccountTransfers

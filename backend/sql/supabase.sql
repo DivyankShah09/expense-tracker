@@ -314,7 +314,26 @@ AFTER INSERT OR UPDATE OR DELETE ON expense_tracker.account_transfer
 FOR EACH ROW EXECUTE FUNCTION expense_tracker.apply_account_transfer();
 
 -- Replace totals rather than adding them, so rerunning also repairs stale values.
+-- The balance migration can also run before portfolio installation.
+CREATE TEMP TABLE portfolio_movements ("userId" integer, "accountId" integer, amount numeric) ON COMMIT DROP;
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema='expense_tracker'
+             AND table_name='holding' AND column_name='paidCad') THEN
+    LOCK TABLE expense_tracker.holding IN SHARE ROW EXCLUSIVE MODE;
+    INSERT INTO portfolio_movements SELECT "userId", "accountId", -"paidCad"
+      FROM expense_tracker.holding WHERE "accountId" IS NOT NULL AND "paidCad" IS NOT NULL;
+    IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema='expense_tracker'
+               AND table_name='holding' AND column_name='receivedCad') THEN
+      INSERT INTO portfolio_movements SELECT "userId", "accountId", "receivedCad"
+        FROM expense_tracker.holding WHERE "accountId" IS NOT NULL AND "receivedCad" IS NOT NULL;
+    END IF;
+  END IF;
+END;
+$$;
 WITH movements AS (
+  SELECT * FROM portfolio_movements
+  UNION ALL
   SELECT "userId", "accountId", amount FROM expense_tracker.income WHERE "accountId" IS NOT NULL
   UNION ALL
   SELECT "userId", "accountId", -amount FROM expense_tracker.expense WHERE "accountId" IS NOT NULL
@@ -385,3 +404,96 @@ ALTER TABLE expense_tracker.holding ENABLE ROW LEVEL SECURITY;
 ALTER TABLE expense_tracker.quote_session ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON expense_tracker.holding, expense_tracker.quote_session FROM PUBLIC;
 COMMIT;
+
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+-- NULL paidCad marks pre-migration positions already reflected in opening cash.
+ALTER TABLE expense_tracker.holding
+  ADD COLUMN IF NOT EXISTS "paidCad" numeric(22,2) CHECK ("paidCad" >= 0),
+  ADD COLUMN IF NOT EXISTS "totalUsd" numeric(22,2) CHECK ("totalUsd" > 0);
+
+CREATE OR REPLACE FUNCTION expense_tracker.apply_purchase_cash()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP <> 'INSERT' AND OLD."paidCad" IS NOT NULL THEN
+    UPDATE expense_tracker.financial_account
+    SET "netActivity" = "netActivity" + OLD."paidCad"
+    WHERE id = OLD."accountId" AND "userId" = OLD."userId";
+  END IF;
+  IF TG_OP <> 'DELETE' AND NEW."paidCad" IS NOT NULL THEN
+    UPDATE expense_tracker.financial_account
+    SET "netActivity" = "netActivity" - NEW."paidCad"
+    WHERE id = NEW."accountId" AND "userId" = NEW."userId";
+  END IF;
+  RETURN NULL;
+END;
+$$;
+DROP TRIGGER IF EXISTS purchase_cash ON expense_tracker.holding;
+CREATE TRIGGER purchase_cash
+AFTER INSERT OR UPDATE OF "accountId", "paidCad", "userId" OR DELETE ON expense_tracker.holding
+FOR EACH ROW EXECUTE FUNCTION expense_tracker.apply_purchase_cash();
+COMMIT;
+
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+-- A sale uses the same security, trade date and quantity as a purchase.
+-- Its exact proceeds are kept separately from the rounded unit price.
+ALTER TABLE expense_tracker.holding ADD COLUMN IF NOT EXISTS "receivedCad" numeric(22,2)
+ CHECK ("receivedCad" IS NULL OR ("receivedCad" > 0 AND "paidCad" IS NULL
+   AND "purchaseDate" IS NOT NULL AND (currency='USD') = ("totalUsd" IS NOT NULL)));
+
+CREATE OR REPLACE FUNCTION expense_tracker.apply_sale_cash()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP <> 'INSERT' AND OLD."receivedCad" IS NOT NULL THEN
+    UPDATE expense_tracker.financial_account
+    SET "netActivity" = "netActivity" - OLD."receivedCad"
+    WHERE id = OLD."accountId" AND "userId" = OLD."userId";
+  END IF;
+  IF TG_OP <> 'DELETE' AND NEW."receivedCad" IS NOT NULL THEN
+    UPDATE expense_tracker.financial_account
+    SET "netActivity" = "netActivity" + NEW."receivedCad"
+    WHERE id = NEW."accountId" AND "userId" = NEW."userId";
+  END IF;
+  RETURN NULL;
+END;
+$$;
+DROP TRIGGER IF EXISTS sale_cash ON expense_tracker.holding;
+CREATE TRIGGER sale_cash
+AFTER INSERT OR UPDATE OF "accountId", "receivedCad", "userId" OR DELETE ON expense_tracker.holding
+FOR EACH ROW EXECUTE FUNCTION expense_tracker.apply_sale_cash();
+
+-- Input is chronological, with opening positions first. A sale removes
+-- the proportional basis at that time, independent of later purchases.
+CREATE OR REPLACE FUNCTION expense_tracker.remaining_basis(trades expense_tracker.holding[])
+RETURNS numeric LANGUAGE plpgsql IMMUTABLE AS $$
+DECLARE
+  trade expense_tracker.holding;
+  units numeric := 0;
+  basis numeric := 0;
+BEGIN
+  FOREACH trade IN ARRAY trades LOOP
+    IF trade."receivedCad" IS NULL THEN
+      units := units + trade.quantity;
+      basis := basis + coalesce(trade."totalUsd", trade.quantity * trade.cost);
+    ELSE
+      basis := basis * (units - trade.quantity) / units;
+      units := units - trade.quantity;
+    END IF;
+  END LOOP;
+  RETURN basis;
+END;
+$$;
+COMMIT;
+-- Public listing metadata from Questrade only. No user queries or account data.
+CREATE TABLE IF NOT EXISTS expense_tracker.market_symbol (
+  symbol varchar(24) NOT NULL,
+  currency text NOT NULL CHECK (currency IN ('USD','CAD')),
+  "symbolId" integer NOT NULL,
+  description text NOT NULL,
+  exchange text NOT NULL,
+  updated timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (symbol, currency)
+);
+ALTER TABLE expense_tracker.market_symbol ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON expense_tracker.market_symbol FROM PUBLIC;

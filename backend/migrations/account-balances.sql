@@ -111,7 +111,26 @@ AFTER INSERT OR UPDATE OR DELETE ON expense_tracker.account_transfer
 FOR EACH ROW EXECUTE FUNCTION expense_tracker.apply_account_transfer();
 
 -- Replace totals rather than adding them, so rerunning also repairs stale values.
+-- The balance migration can also run before portfolio installation.
+CREATE TEMP TABLE portfolio_movements ("userId" integer, "accountId" integer, amount numeric) ON COMMIT DROP;
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema='expense_tracker'
+             AND table_name='holding' AND column_name='paidCad') THEN
+    LOCK TABLE expense_tracker.holding IN SHARE ROW EXCLUSIVE MODE;
+    INSERT INTO portfolio_movements SELECT "userId", "accountId", -"paidCad"
+      FROM expense_tracker.holding WHERE "accountId" IS NOT NULL AND "paidCad" IS NOT NULL;
+    IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema='expense_tracker'
+               AND table_name='holding' AND column_name='receivedCad') THEN
+      INSERT INTO portfolio_movements SELECT "userId", "accountId", "receivedCad"
+        FROM expense_tracker.holding WHERE "accountId" IS NOT NULL AND "receivedCad" IS NOT NULL;
+    END IF;
+  END IF;
+END;
+$$;
 WITH movements AS (
+  SELECT * FROM portfolio_movements
+  UNION ALL
   SELECT "userId", "accountId", amount FROM expense_tracker.income WHERE "accountId" IS NOT NULL
   UNION ALL
   SELECT "userId", "accountId", -amount FROM expense_tracker.expense WHERE "accountId" IS NOT NULL
